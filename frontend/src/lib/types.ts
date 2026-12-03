@@ -94,6 +94,7 @@ export interface PlayerDetail {
   court: CourtRef;
   coach: { id: number; name: string; title: string | null; initials: string };
   plan: PlanRef;
+  membership: Membership;
   siblingGroupId: string | null;
   siblings: PlayerRef[];
   active: boolean;
@@ -123,7 +124,10 @@ export interface PlayerInput {
   address?: string;
   level: Level;
   batchId: number;
+  courtId: number;
   feePlanId: number;
+  /** First time on a members-only plan: true if the membership fee was already paid, false if it is due now. */
+  membershipPaid?: boolean;
   joinDate?: string;
   siblingOfPlayerId?: number;
 }
@@ -143,15 +147,14 @@ export interface Progress {
   skills: { skill: Skill; score: number; updatedOn: string }[];
 }
 
+/** A training batch. It can use every court: each player has their own court. */
 export interface Batch {
   id: number;
   name: string;
-  court: CourtRef;
   coach: { id: number; name: string; title: string | null; initials: string };
   startTime: string;
   endTime: string;
   days: string[];
-  level: Level | null;
   playerCount: number;
   active: boolean;
 }
@@ -160,12 +163,10 @@ export type DayOfWeek = "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDA
 
 export interface BatchInput {
   name: string;
-  courtId: number;
   coachId: number;
   startTime: string;
   endTime: string;
   days: DayOfWeek[];
-  level?: Level | null;
   active: boolean;
 }
 
@@ -174,7 +175,8 @@ export interface CourtAdmin {
   name: string;
   surfaceType: string;
   active: boolean;
-  activeBatches: number;
+  /** Current players who train on this court. */
+  activePlayers: number;
 }
 
 export interface CoachAdmin {
@@ -277,6 +279,8 @@ export interface FeePlan {
   sessionsPerWeek: number;
   perks: string[];
   mostPopular: boolean;
+  /** Only members (adults who paid the one-time membership fee) can be on this plan. */
+  membersOnly: boolean;
   playerCount: number;
 }
 
@@ -288,10 +292,13 @@ export interface FeePlanInput {
   sessionsPerWeek: number;
   perks: string[];
   mostPopular: boolean;
+  membersOnly: boolean;
 }
 
 export interface Policy {
   registrationFee: number;
+  /** One-time, lifetime fee for joining a members-only plan. */
+  membershipFee: number;
   siblingDiscount2ndPct: number;
   siblingDiscount3rdPct: number;
   lateFeeAfterDay: number;
@@ -308,21 +315,30 @@ export interface PolicyView {
   pending: Policy | null;
 }
 
+/** FEE pays a fee period; MEMBERSHIP pays the one-time membership fee and covers no period. */
+export type PaymentKind = "FEE" | "MEMBERSHIP";
+
+/** Lifetime membership: NONE until a members-only plan, then DUE or PAID for life. */
+export type Membership = "NONE" | "DUE" | "PAID";
+
 export interface Payment {
   id: number;
   receiptNo: string;
+  kind: PaymentKind;
   player: PlayerRef;
   plan: PlanRef;
   planAmount: number;
   siblingDiscount: number;
   lateFee: number;
   registrationFee: number;
+  membershipFee: number;
   adjustment: number;
   amount: number;
   mode: PaymentMode;
   paidOn: string;
-  periodFrom: string;
-  periodTo: string;
+  /** Null for a MEMBERSHIP payment. */
+  periodFrom: string | null;
+  periodTo: string | null;
   note: string | null;
   voided: boolean;
   voidedAt: string | null;
@@ -346,7 +362,7 @@ export interface PaymentReport {
   holderName: string | null;
   holderMobile: string | null;
   feesTotal: number;
-  items: { player: PlayerRef; periodFrom: string; amount: number; receiptNo: string | null }[];
+  items: { kind: PaymentKind; player: PlayerRef; periodFrom: string | null; amount: number; receiptNo: string | null }[];
 }
 
 export interface Quote {
@@ -363,17 +379,19 @@ export interface Quote {
   total: number;
 }
 
+/** A fee period due (kind FEE), or the one-time membership fee (kind MEMBERSHIP: no period or breakdown). */
 export interface Due {
+  kind: PaymentKind;
   player: PlayerRef;
   batchName: string;
   plan: PlanRef;
-  periodFrom: string;
-  periodTo: string;
+  periodFrom?: string;
+  periodTo?: string;
   daysOverdue: number;
-  planAmount: number;
-  siblingDiscount: number;
-  lateFee: number;
-  registrationFee: number;
+  planAmount?: number;
+  siblingDiscount?: number;
+  lateFee?: number;
+  registrationFee?: number;
   amount: number;
 }
 
@@ -389,6 +407,7 @@ export interface PaymentsSummary {
 
 export interface Receipt {
   receiptNo: string;
+  kind: PaymentKind;
   issuedOn: string;
   academyName: string;
   academyAddress: string;
@@ -399,8 +418,8 @@ export interface Receipt {
   receivedFrom: string;
   batchName: string;
   planName: string;
-  periodFrom: string;
-  periodTo: string;
+  periodFrom: string | null;
+  periodTo: string | null;
   lines: { label: string; amount: number }[];
   total: number;
   totalInWords: string;
@@ -425,17 +444,16 @@ export interface DashboardSummary {
   duePlayers: number | null;
 }
 
-export interface CourtDay {
-  court: CourtRef;
-  slots: {
-    batchId: number;
-    batchName: string;
-    startTime: string;
-    endTime: string;
-    status: SlotStatus;
-    coachName: string;
-    playerCount: number;
-  }[];
+/** One batch running today, in time order, with its players split by court. */
+export interface TodaySlot {
+  batchId: number;
+  batchName: string;
+  startTime: string;
+  endTime: string;
+  status: SlotStatus;
+  coachName: string;
+  playerCount: number;
+  courts: { court: CourtRef; players: number }[];
 }
 
 export interface Product {

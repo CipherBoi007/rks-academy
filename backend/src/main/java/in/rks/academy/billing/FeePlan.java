@@ -44,6 +44,10 @@ public class FeePlan extends BaseEntity {
     @Column(name = "most_popular", nullable = false)
     private boolean mostPopular;
 
+    /** Only members (adults who paid the one-time membership fee) can be on this plan. */
+    @Column(name = "members_only", nullable = false)
+    private boolean membersOnly;
+
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 

@@ -29,7 +29,10 @@ function upiLink(upiId: string, payee: string, amount: number, note: string) {
 export function PaySheet({ open, fees, today, onClose }: { open: boolean; fees: FamilyFees; today: string; onClose: () => void }) {
   const toast = useToast();
   const queryClient = useQueryClient();
-  const unpaid = fees.children.filter((c) => c.due && !c.reported);
+  const unpaid = fees.children.filter((c) => (c.due || c.membershipFee != null) && !c.reported);
+  const owed = (c: (typeof unpaid)[number]) => (c.due?.total ?? 0) + (c.membershipFee ?? 0);
+  const what = (c: (typeof unpaid)[number]) =>
+    [c.due && formatPeriod(c.due.periodFrom, c.due.periodTo), c.membershipFee != null && "membership fee"].filter(Boolean).join(" + ");
   const { upiId, payee, phone } = fees.payTo;
   const link = upiId ? upiLink(upiId, payee, fees.toReport, `RKS fees ${unpaid.map((c) => c.player.code).join(" ")}`) : null;
 
@@ -88,7 +91,7 @@ export function PaySheet({ open, fees, today, onClose }: { open: boolean; fees: 
         <p className="mt-1 font-display text-4xl font-bold">{inr(fees.toReport)}</p>
         {unpaid.length === 1 ? (
           <p className="mt-1 text-sm text-white/85">
-            {unpaid[0].player.name} · {formatPeriod(unpaid[0].due!.periodFrom, unpaid[0].due!.periodTo)}
+            {unpaid[0].player.name} · {what(unpaid[0])}
           </p>
         ) : (
           // Several children: show how the total splits.
@@ -96,7 +99,7 @@ export function PaySheet({ open, fees, today, onClose }: { open: boolean; fees: 
             {unpaid.map((c) => (
               <li key={c.player.id} className="flex justify-between gap-3">
                 <span className="truncate">{c.player.name}</span>
-                <span className="shrink-0 font-semibold">{inr(c.due!.total)}</span>
+                <span className="shrink-0 font-semibold">{inr(owed(c))}</span>
               </li>
             ))}
           </ul>

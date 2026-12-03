@@ -21,6 +21,7 @@ const pct = z.coerce.number({ invalid_type_error: "Enter a percentage" }).min(0,
 const schema = z
   .object({
     registrationFee: money,
+    membershipFee: money,
     siblingDiscount2ndPct: pct,
     siblingDiscount3rdPct: pct,
     lateFeeAfterDay: z.coerce.number().int().min(1, "1 to 28").max(28, "1 to 28"),
@@ -34,6 +35,7 @@ type Values = z.input<typeof schema>;
 type Parsed = z.output<typeof schema>;
 const FIELDS = [
   "registrationFee",
+  "membershipFee",
   "siblingDiscount2ndPct",
   "siblingDiscount3rdPct",
   "lateFeeAfterDay",
@@ -97,7 +99,14 @@ export function PolicySheet({ open, onClose, policy }: { open: boolean; onClose:
       }
     >
       <form id="policy-form" noValidate onSubmit={handleSubmit((v) => save.mutate(v))} className="space-y-5">
-        {num("registrationFee", "Registration fee", { suffix: "₹" })}
+        <div className="grid grid-cols-2 gap-3">
+          {num("registrationFee", "Registration fee", { suffix: "₹" })}
+          {num("membershipFee", "Membership fee", { suffix: "₹" })}
+        </div>
+        <p className="-mt-2 text-sm text-muted">
+          Registration is charged with every new player&apos;s first fee. Membership is charged once, for life, on joining a
+          members-only plan.
+        </p>
         <p className={`${fieldLabel} border-t border-line pt-5`}>Sibling discount</p>
         <div className="grid grid-cols-2 gap-3">
           {num("siblingDiscount2ndPct", "2nd child", { suffix: "%" })}

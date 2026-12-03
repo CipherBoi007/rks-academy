@@ -37,6 +37,8 @@ export interface FamilyChild {
   coachName: string;
   feeStatus: FeeStatus;
   due: { amount: number; periodFrom: string; periodTo: string; payBy: string } | null;
+  /** Set while the one-time membership fee is due. */
+  membershipDue: number | null;
   attendancePct: number;
   /** The signed-in person is this player (an adult managing their own account). */
   self: boolean;
@@ -54,7 +56,7 @@ export interface FamilyFees {
   totalDue: number;
   /** The part of totalDue not yet covered by a waiting payment report. */
   toReport: number;
-  children: { player: PlayerRef; due: Quote | null; payBy: string | null; reported: boolean }[];
+  children: { player: PlayerRef; due: Quote | null; payBy: string | null; membershipFee: number | null; reported: boolean }[];
   payTo: { upiId: string | null; payee: string; phone: string };
   reports: PaymentReport[];
   payments: Payment[];

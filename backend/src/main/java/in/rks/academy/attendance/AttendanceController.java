@@ -25,11 +25,11 @@ public class AttendanceController {
         this.attendance = attendance;
     }
 
-    @Operation(summary = "Roster and saved marks for a batch on a date")
+    @Operation(summary = "Roster and saved marks for a batch on a date; ?courtId= lists only that court's players")
     @GetMapping
     public Sheet sheet(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-                       @RequestParam long batchId) {
-        return attendance.sheet(date, batchId);
+                       @RequestParam long batchId, @RequestParam(required = false) Long courtId) {
+        return attendance.sheet(date, batchId, courtId);
     }
 
     @Operation(summary = "Save marks for a batch in bulk (upsert). Owners and coaches.")

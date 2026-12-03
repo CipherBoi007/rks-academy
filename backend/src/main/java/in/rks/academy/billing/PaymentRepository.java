@@ -30,12 +30,16 @@ public interface PaymentRepository extends JpaRepository<Payment, Long>, JpaSpec
 
     /** A player's full history, voided payments included (the profile shows them struck through). */
     @EntityGraph(attributePaths = "plan")
-    List<Payment> findByPlayerIdOrderByPeriodFromDesc(Long playerId);
+    List<Payment> findByPlayerIdOrderByPaidOnDescIdDesc(Long playerId);
 
     // Everything below counts live payments only: a voided payment covers nothing and earns nothing.
 
     @EntityGraph(attributePaths = "plan")
-    @Query("select p from Payment p where p.player.id = :playerId and p.voidedAt is null order by p.periodFrom desc")
+    @Query("""
+            select p from Payment p
+            where p.player.id = :playerId and p.voidedAt is null and p.kind = in.rks.academy.billing.Payment.Kind.FEE
+            order by p.periodFrom desc
+            """)
     List<Payment> findLiveByPlayer(Long playerId);
 
     /** Payments that can still cover a current period: anything that ends on or after the cutoff. */
@@ -45,7 +49,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long>, JpaSpec
             """)
     List<Payment> findCoveringCandidates(Collection<Long> playerIds, LocalDate cutoff);
 
-    @Query("select distinct p.player.id from Payment p where p.player.id in :playerIds and p.voidedAt is null")
+    @Query("""
+            select distinct p.player.id from Payment p
+            where p.player.id in :playerIds and p.voidedAt is null and p.kind = in.rks.academy.billing.Payment.Kind.FEE
+            """)
     List<Long> playerIdsWithPayments(Collection<Long> playerIds);
 
     @Query("select max(p.periodTo) from Payment p where p.player.id = :playerId and p.voidedAt is null")

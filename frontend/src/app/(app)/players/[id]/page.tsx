@@ -16,8 +16,8 @@ import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import { api } from "@/lib/api";
 import { callLabel } from "@/lib/contact";
 import { formatPeriod, inr } from "@/lib/format";
-import { useCanSeeFees, useConfig, usePlayer, usePlayerAttendance, usePlayerPayments, usePlayerProgress } from "@/lib/queries";
-import type { PlayerDetail, Quote } from "@/lib/types";
+import { useCanSeeFees, useConfig, usePlayer, usePlayerAttendance, usePlayerPayments, usePlayerProgress, usePolicy } from "@/lib/queries";
+import type { PaymentKind, PlayerDetail, Quote } from "@/lib/types";
 
 export default function PlayerProfilePage({ params }: { params: Promise<{ id: string }> }) {
   const id = Number(use(params).id);
@@ -26,7 +26,8 @@ export default function PlayerProfilePage({ params }: { params: Promise<{ id: st
   const player = usePlayer(id);
   const progress = usePlayerProgress(id);
   const [editing, setEditing] = useState(false);
-  const [collecting, setCollecting] = useState(false);
+  // Which fee the Collect sheet is open for, if any.
+  const [collecting, setCollecting] = useState<PaymentKind | null>(null);
   const [editingSkills, setEditingSkills] = useState(false);
 
   return (
@@ -65,7 +66,7 @@ export default function PlayerProfilePage({ params }: { params: Promise<{ id: st
                       Edit
                     </Button>
                     {player.data.active && (
-                      <Button icon={<ReceiptIndianRupee className="h-5 w-5" aria-hidden />} onClick={() => setCollecting(true)}>
+                      <Button icon={<ReceiptIndianRupee className="h-5 w-5" aria-hidden />} onClick={() => setCollecting("FEE")}>
                         Collect fee
                       </Button>
                     )}
@@ -93,6 +94,9 @@ export default function PlayerProfilePage({ params }: { params: Promise<{ id: st
               }
             />
           </div>
+          {canSeeFees && player.data.active && player.data.membership === "DUE" && (
+            <MembershipDue onCollect={() => setCollecting("MEMBERSHIP")} />
+          )}
           {canSeeFees && <StaffFeeHistory player={player.data} />}
           {canSeeFees && player.data.active && <FamilyLoginCard playerId={id} />}
           {canSeeFees && player.data.active && <LeaveOrDelete player={player.data} />}
@@ -103,13 +107,27 @@ export default function PlayerProfilePage({ params }: { params: Promise<{ id: st
           {canSeeFees && (
             <>
               <PlayerSheet open={editing} onClose={() => setEditing(false)} player={player.data} />
-              <RecordPaymentSheet open={collecting} onClose={() => setCollecting(false)} playerId={id} />
+              <RecordPaymentSheet
+                open={collecting !== null}
+                onClose={() => setCollecting(null)}
+                playerId={id}
+                kind={collecting ?? undefined}
+              />
             </>
           )}
         </>
       )}
     </>
   );
+}
+
+/**
+ * The quote only when a fee period is actually due now. A player can be "due" for the membership fee alone, and
+ * a cached quote outlives the due once it's paid; a quote for a later period is paying ahead, not a due.
+ */
+function useCurrentDue(player: PlayerDetail, quote?: Quote) {
+  const { data: config } = useConfig();
+  return player.feeStatus === "DUE" && quote && config && quote.periodFrom <= config.today ? quote : undefined;
 }
 
 /** The live quote for a current due (owner only); shared by the fee history and the WhatsApp message. */
@@ -129,13 +147,13 @@ function useDueQuote(player: PlayerDetail, enabled: boolean) {
  */
 function WhatsAppContact({ player, withFee }: { player: PlayerDetail; withFee: boolean }) {
   const due = useDueQuote(player, withFee);
-  const quote = player.feeStatus === "DUE" ? due.data : undefined;
+  const quote = useCurrentDue(player, due.data);
   const about = player.contact.relation === "SELF" ? "your training" : player.name;
   const text = quote
-    ? `Vanakkam ${player.contact.name}! Fee reminder from RKS Academy for ${about} (${player.code}): ` +
+    ? `Vanakkam ${player.contact.name}! Fee reminder from RKS Sports Academy for ${about} (${player.code}): ` +
       `${quote.plan.name} fee for ${formatPeriod(quote.periodFrom, quote.periodTo)} is ${inr(quote.total)}. ` +
       `Please pay at the earliest. Thank you!`
-    : `Vanakkam ${player.contact.name}! This is RKS Academy about ${about} (${player.code}).`;
+    : `Vanakkam ${player.contact.name}! This is RKS Sports Academy about ${about} (${player.code}).`;
   return (
     <a
       href={`https://wa.me/91${player.contact.mobile}?text=${encodeURIComponent(text)}`}
@@ -148,11 +166,27 @@ function WhatsAppContact({ player, withFee }: { player: PlayerDetail; withFee: b
   );
 }
 
+/** Owner only: the one-time membership fee is still owed. */
+function MembershipDue({ onCollect }: { onCollect: () => void }) {
+  const policy = usePolicy(true);
+  const fee = policy.data?.current.membershipFee;
+  return (
+    <Card className="mt-6 flex flex-col gap-3 border-alert/40 bg-alert-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <p className="font-semibold text-alert-700">Membership fee due{fee !== undefined && ` · ${inr(fee)}`}</p>
+        <p className="text-sm text-alert-700">Paid once, for life, on its own receipt.</p>
+      </div>
+      <Button variant="secondary" className="shrink-0" icon={<ReceiptIndianRupee className="h-4 w-4" aria-hidden />} onClick={onCollect}>
+        Collect membership fee
+      </Button>
+    </Card>
+  );
+}
+
 /** Owner only: payments plus the live quote for a current due. */
 function StaffFeeHistory({ player }: { player: PlayerDetail }) {
   const payments = usePlayerPayments(player.id, true);
   const due = useDueQuote(player, true);
-  // A cached quote outlives the due once it's paid, so gate on the live status.
-  const current = player.feeStatus === "DUE" ? due.data : undefined;
+  const current = useCurrentDue(player, due.data);
   return <FeeTimeline payments={payments} due={current} receiptHref={receiptHref} receiptTarget="_blank" />;
 }

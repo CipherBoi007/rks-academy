@@ -14,7 +14,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 class FeeRulesTest {
 
-    static final PolicyTerms POLICY = new PolicyTerms(bd("1000"), bd("10"), bd("15"), 10, bd("100"), bd("10"),
+    static final PolicyTerms POLICY = new PolicyTerms(bd("1000"), bd("0"), bd("10"), bd("15"), 10, bd("100"), bd("10"),
             bd("300"), LocalDate.of(2000, 1, 1));
 
     static BigDecimal bd(String s) {
@@ -183,7 +183,7 @@ class FeeRulesTest {
     class PolicyVersions {
 
         final PolicyTerms v1 = POLICY;
-        final PolicyTerms v2 = new PolicyTerms(bd("1200"), bd("10"), bd("15"), 10, bd("150"), bd("10"), bd("400"),
+        final PolicyTerms v2 = new PolicyTerms(bd("1200"), bd("0"), bd("10"), bd("15"), 10, bd("150"), bd("10"), bd("400"),
                 d("2026-12-01"));
 
         @Test

@@ -76,13 +76,12 @@ public class FacilityController {
     @Operation(summary = "Batches, optionally for one court and only those running on a given date")
     @GetMapping("/batches")
     public List<BatchDto> batches(
-            @RequestParam(required = false) Long courtId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(defaultValue = "false") boolean includeInactive) {
-        return facilities.batches(courtId, date, includeInactive);
+        return facilities.batches(date, includeInactive);
     }
 
-    @Operation(summary = "Create a batch. Refused if the court is already booked at that time.")
+    @Operation(summary = "Create a batch")
     @PreAuthorize("hasRole('OWNER')")
     @PostMapping("/batches")
     @ResponseStatus(HttpStatus.CREATED)

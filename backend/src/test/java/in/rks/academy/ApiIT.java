@@ -57,6 +57,7 @@ class ApiIT {
     @Autowired AdminUserRepository users;
     @Autowired PasswordEncoder encoder;
     @Autowired OwnerSetupRunner setup;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     String owner;
     String coach;
@@ -353,19 +354,20 @@ class ApiIT {
                 Map.of("name", "court 5", "surfaceType", "x", "active", true)).getStatusCode())
                 .isEqualTo(HttpStatus.CONFLICT);
 
-        // Court 1 is booked 06:00-07:00 on weekdays by Morning Beginners.
-        ResponseEntity<String> clash = call(owner, HttpMethod.POST, "/batches", Map.of("name", "Early Birds",
-                "courtId", 1, "coachId", 1, "startTime", "06:30", "endTime", "07:30", "days", List.of("MONDAY"),
-                "active", true));
-        assertThat(json.readTree(clash.getBody()).get("code").asText()).isEqualTo("COURT_BOOKED");
-        assertThat(call(owner, HttpMethod.POST, "/batches", Map.of("name", "Early Birds",
-                "courtId", court.get("id").asLong(), "coachId", 1, "startTime", "06:30", "endTime", "07:30",
-                "days", List.of("MONDAY", "WEDNESDAY"), "active", true)).getStatusCode())
-                .isEqualTo(HttpStatus.CREATED);
+        assertThat(court.get("activePlayers").asLong()).isZero();
+
+        // Batches use every court, so two batches can run at the same time.
+        assertThat(call(owner, HttpMethod.POST, "/batches", Map.of("name", "Early Birds", "coachId", 1,
+                "startTime", "06:00", "endTime", "07:00", "days", List.of("MONDAY", "WEDNESDAY"), "active", true))
+                .getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        // A court that players train on can't be turned off until they move.
+        ResponseEntity<String> busyCourt = call(owner, HttpMethod.PUT, "/courts/1",
+                Map.of("name", "Court 1", "surfaceType", "Wooden synthetic", "active", false));
+        assertThat(json.readTree(busyCourt.getBody()).get("code").asText()).isEqualTo("COURT_IN_USE");
 
         ResponseEntity<String> busyBatch = call(owner, HttpMethod.PUT, "/batches/1", Map.of("name", "Morning Beginners",
-                "courtId", 1, "coachId", 1, "startTime", "06:00", "endTime", "07:00",
-                "days", List.of("MONDAY"), "active", false));
+                "coachId", 1, "startTime", "06:00", "endTime", "07:00", "days", List.of("MONDAY"), "active", false));
         assertThat(json.readTree(busyBatch.getBody()).get("code").asText()).isEqualTo("BATCH_IN_USE");
         ResponseEntity<String> busyCoach = call(owner, HttpMethod.PUT, "/coaches/1",
                 Map.of("name", "S. Divya", "title", "Junior Coach", "active", false));
@@ -655,7 +657,7 @@ class ApiIT {
     void adultPlayersManageTheirOwnAccount() throws Exception {
         Map<String, Object> adult = new HashMap<>(Map.of("name", "Ravi Shankar", "dob", "1990-04-12",
                 "gender", "MALE", "contactRelation", "SELF", "contactMobile", "9000099001", "level", "BEGINNER",
-                "batchId", 1, "feePlanId", 1));
+                "batchId", 1, "courtId", 1, "feePlanId", 1));
         adult.put("contactName", "Someone Else");
 
         // Under 18, a player needs a parent or guardian.
@@ -712,12 +714,75 @@ class ApiIT {
         // A player added by mistake, with nothing on record, can be deleted outright.
         Map<String, Object> mistake = new HashMap<>(Map.of("name", "Typo Player", "dob", "2015-06-01",
                 "gender", "FEMALE", "contactRelation", "PARENT", "contactName", "Someone",
-                "contactMobile", "9000099003", "level", "BEGINNER", "batchId", 1, "feePlanId", 1));
+                "contactMobile", "9000099003", "level", "BEGINNER", "batchId", 1, "courtId", 1, "feePlanId", 1));
         JsonNode created = json.readTree(call(owner, HttpMethod.POST, "/players", mistake).getBody());
         long id = created.get("id").asLong();
         assertThat(created.get("deletable").asBoolean()).isTrue();
         assertThat(call(owner, HttpMethod.DELETE, "/players/" + id, null).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         assertThat(call(owner, HttpMethod.GET, "/players/" + id, null).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    @Order(27)
+    void membersPayTheMembershipFeeOnceOnItsOwnReceipt() throws Exception {
+        // A members-only plan, and a ₹3,000 membership fee from the fee rules (effective next month in the app;
+        // set directly here so it applies today).
+        long memberPlan = json.readTree(call(owner, HttpMethod.POST, "/fee-plans", Map.of("name", "Member Monthly",
+                "levelLabel", "Members", "price", 1200, "periodMonths", 1, "sessionsPerWeek", 6,
+                "perks", List.of(), "mostPopular", false, "membersOnly", true)).getBody()).get("id").asLong();
+        jdbc.update("UPDATE fee_policy SET membership_fee = 3000, registration_fee = 0"); // as at RKS
+
+        Map<String, Object> adult = new HashMap<>(Map.of("name", "Meena Raj", "dob", "1988-02-02",
+                "gender", "FEMALE", "contactRelation", "SELF", "contactMobile", "9000099010", "level", "BEGINNER",
+                "batchId", 1, "courtId", 2, "feePlanId", memberPlan));
+
+        // Members are adults, and the owner must say whether the fee is already paid.
+        Map<String, Object> child = new HashMap<>(adult);
+        child.putAll(Map.of("dob", "2014-02-02", "contactRelation", "PARENT", "contactName", "R. Raj",
+                "membershipPaid", false));
+        assertThat(json.readTree(call(owner, HttpMethod.POST, "/players", child).getBody()).get("code").asText())
+                .isEqualTo("MEMBERS_ARE_ADULTS");
+        assertThat(json.readTree(call(owner, HttpMethod.POST, "/players", adult).getBody()).get("code").asText())
+                .isEqualTo("MEMBERSHIP_FEE_STATUS");
+
+        // An existing member: already paid, never charged, nothing in the accounts.
+        Map<String, Object> existing = new HashMap<>(adult);
+        existing.putAll(Map.of("name", "Old Member", "contactMobile", "9000099011", "membershipPaid", true));
+        JsonNode old = json.readTree(call(owner, HttpMethod.POST, "/players", existing).getBody());
+        assertThat(old.get("membership").asText()).isEqualTo("PAID");
+        assertThat(old.get("court").get("id").asLong()).isEqualTo(2);
+
+        // A new member: the fee is due on its own, beside the month's fee.
+        adult.put("membershipPaid", false);
+        JsonNode meena = json.readTree(call(owner, HttpMethod.POST, "/players", adult).getBody());
+        long id = meena.get("id").asLong();
+        assertThat(meena.get("membership").asText()).isEqualTo("DUE");
+        assertThat(meena.get("feeStatus").asText()).isEqualTo("DUE");
+        JsonNode dues = get(owner, "/dues?size=100").get("content");
+        assertThat(dues).filteredOn(d -> d.get("player").get("id").asLong() == id)
+                .extracting(d -> d.get("kind").asText()).containsExactlyInAnyOrder("FEE", "MEMBERSHIP");
+
+        // Collected on its own receipt; the month stays due until paid.
+        JsonNode receipt = json.readTree(call(owner, HttpMethod.POST, "/payments",
+                Map.of("playerId", id, "kind", "MEMBERSHIP", "mode", "CASH")).getBody());
+        assertThat(receipt.get("kind").asText()).isEqualTo("MEMBERSHIP");
+        assertThat(receipt.get("amount").decimalValue()).isEqualByComparingTo("3000");
+        assertThat(receipt.get("periodFrom").isNull()).isTrue();
+        assertThat(get(owner, "/receipts/" + receipt.get("receiptNo").asText().substring(4)).get("lines").get(0)
+                .get("label").asText()).isEqualTo("Lifetime membership fee");
+        assertThat(call(owner, HttpMethod.POST, "/payments", Map.of("playerId", id, "kind", "MEMBERSHIP", "mode", "CASH"))
+                .getStatusCode()).as("only once").isEqualTo(HttpStatus.CONFLICT);
+        JsonNode month = json.readTree(call(owner, HttpMethod.POST, "/payments",
+                Map.of("playerId", id, "mode", "UPI")).getBody());
+        assertThat(month.get("amount").decimalValue()).isEqualByComparingTo("1200");
+        assertThat(get(owner, "/players/" + id).get("feeStatus").asText()).isEqualTo("PAID");
+
+        // Membership is for life: moving to a regular plan and back charges nothing more.
+        adult.put("feePlanId", 1);
+        call(owner, HttpMethod.PUT, "/players/" + id, adult);
+        adult.put("feePlanId", memberPlan);
+        assertThat(json.readTree(call(owner, HttpMethod.PUT, "/players/" + id, adult).getBody())
+                .get("membership").asText()).isEqualTo("PAID");
     }
 
     /** Demo parents all have PIN 123456 (db/demo/V7_1). */

@@ -38,10 +38,10 @@ export function FamilyShell({ children }: { children: ReactNode }) {
       <header className="no-print sticky top-0 z-20 border-b border-line bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-3 px-4 md:h-[72px] md:px-8 xl:px-12">
           <div className="flex min-w-0 items-center gap-10">
-            <Link href="/family" className="flex min-w-0 items-center gap-3" aria-label="RKS Academy family home">
+            <Link href="/family" className="flex min-w-0 items-center gap-3" aria-label="RKS Sports Academy family home">
               <Image src="/brand/crest.png" alt="" width={44} height={44} className="h-10 w-10 shrink-0" priority />
               <span className="min-w-0">
-                <span className="block font-display text-xl font-bold uppercase leading-none text-primary">RKS Academy</span>
+                <span className="block font-display text-xl font-bold uppercase leading-none text-primary">RKS Sports Academy</span>
                 <span className="block text-[11px] font-semibold uppercase tracking-eyebrow text-ink/60">Family</span>
               </span>
             </Link>

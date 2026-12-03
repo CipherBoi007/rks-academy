@@ -33,6 +33,11 @@ export function formatPeriod(from: string, to: string): string {
   return formatMonth(from) === formatMonth(to) ? formatMonth(from) : `${formatMonth(from)} – ${formatMonth(to)}`;
 }
 
+/** What a payment or due is for: its fee period, or "Membership fee" for the one-time membership fee. */
+export function paidFor(p: { kind: "FEE" | "MEMBERSHIP"; periodFrom?: string | null; periodTo?: string | null }): string {
+  return p.kind === "MEMBERSHIP" || !p.periodFrom || !p.periodTo ? "Membership fee" : formatPeriod(p.periodFrom, p.periodTo);
+}
+
 /** "THURSDAY, 05 NOV 2026" style eyebrow (caller uppercases via CSS). */
 export function formatLongDate(iso: string): string {
   const { y, m, d } = parseDate(iso);

@@ -74,9 +74,9 @@ app:
     # 09:00 IST on the 1st of every month.
     cron: ${APP_REMINDERS_CRON:0 0 9 1 * *}
   academy:
-    name: Raja Kumaran Sethupathi Sports Academy
-    short-name: RKS Academy
-    address: Ramanathapuram, Tamil Nadu
+    name: RKS Sports Academy
+    short-name: RKS Sports Academy
+    address: Raja School Ground, Opp. LIC Office, Madurai Road, Ramanathapuram
     phone: ${APP_ACADEMY_PHONE:+91 00000 00000}
     # The academy's UPI ID (e.g. rksacademy@okaxis) for "Pay now" in the family app, and the name UPI apps show.
     upi-id: ${APP_UPI_ID:}

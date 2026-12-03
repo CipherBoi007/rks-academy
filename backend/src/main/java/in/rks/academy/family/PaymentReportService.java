@@ -8,6 +8,7 @@ import in.rks.academy.billing.BillingService;
 import in.rks.academy.billing.Payment;
 import in.rks.academy.billing.PaymentRepository;
 import in.rks.academy.billing.PaymentService;
+import in.rks.academy.billing.PolicyService;
 import in.rks.academy.common.ApiException;
 import in.rks.academy.common.Refs.PlayerRef;
 import in.rks.academy.config.AppProperties;
@@ -61,8 +62,9 @@ public class PaymentReportService {
     public record RejectRequest(@NotBlank @Size(min = 3, max = 200) String reason) {
     }
 
-    /** {@code receiptNo} is set once the owner has confirmed the report. */
-    public record ReportItemDto(PlayerRef player, LocalDate periodFrom, BigDecimal amount, String receiptNo) {
+    /** {@code receiptNo} is set once the owner has confirmed the report. A MEMBERSHIP item has no period. */
+    public record ReportItemDto(Payment.Kind kind, PlayerRef player, LocalDate periodFrom, BigDecimal amount,
+                                String receiptNo) {
     }
 
     /** For families {@code utr} shows only its last 4 characters, and the holder fields are left out. */
@@ -72,8 +74,16 @@ public class PaymentReportService {
                             List<ReportItemDto> items) {
     }
 
-    /** {@code due} is null when the child is paid up; {@code reported} when it is in a waiting report. */
-    public record FeeChild(PlayerRef player, QuoteDto due, LocalDate payBy, boolean reported) {
+    /**
+     * {@code due} is null when no fee period is due; {@code membershipFee} is set while the one-time membership
+     * fee is due; {@code reported} when the player is in a waiting report.
+     */
+    public record FeeChild(PlayerRef player, QuoteDto due, LocalDate payBy, BigDecimal membershipFee,
+                           boolean reported) {
+        BigDecimal total() {
+            return (due == null ? BigDecimal.ZERO : due.total())
+                    .add(membershipFee == null ? BigDecimal.ZERO : membershipFee);
+        }
     }
 
     /** {@code upiId} is null when the academy hasn't set one: families then pay at the desk. */
@@ -95,11 +105,12 @@ public class PaymentReportService {
     private final AdminUserRepository users;
     private final AppProperties props;
     private final Clock clock;
+    private final PolicyService policies;
 
     public PaymentReportService(PaymentReportRepository reports, FamilyAccountRepository accounts,
                                 PlayerRepository players, PaymentRepository paymentRows, PaymentService payments,
                                 BillingService billing, FamilyService family, AdminUserRepository users,
-                                AppProperties props, Clock clock) {
+                                AppProperties props, Clock clock, PolicyService policies) {
         this.reports = reports;
         this.accounts = accounts;
         this.players = players;
@@ -110,6 +121,7 @@ public class PaymentReportService {
         this.users = users;
         this.props = props;
         this.clock = clock;
+        this.policies = policies;
     }
 
     // ---- The family's side ----------------------------------------------------------------------------------
@@ -121,15 +133,16 @@ public class PaymentReportService {
         Map<Long, BillingService.FeeState> states = billing.feeStates(children);
         Set<Long> reported = new HashSet<>(reports.playersInPendingReports(ids(children)));
 
+        BigDecimal membershipFee = policies.membershipFeeOn(billing.today());
         List<FeeChild> rows = children.stream().map(p -> {
             boolean due = states.get(p.getId()).due();
             QuoteDto quote = due ? payments.quote(p.getId(), null) : null;
-            return new FeeChild(PlayerRef.of(p), quote, due ? family.payBy(quote.periodFrom()) : null,
+            BigDecimal membership = p.getMembership() == Player.Membership.DUE ? membershipFee : null;
+            return new FeeChild(PlayerRef.of(p), quote, due ? family.payBy(quote.periodFrom()) : null, membership,
                     reported.contains(p.getId()));
         }).toList();
-        BigDecimal totalDue = sum(rows.stream().filter(r -> r.due() != null).map(r -> r.due().total()).toList());
-        BigDecimal toReport = sum(rows.stream().filter(r -> r.due() != null && !r.reported())
-                .map(r -> r.due().total()).toList());
+        BigDecimal totalDue = sum(rows.stream().map(FeeChild::total).toList());
+        BigDecimal toReport = sum(rows.stream().filter(r -> !r.reported()).map(FeeChild::total).toList());
 
         List<ReportDto> recent = reports.findRecentForAccount(me.accountId(), now().minusDays(SHOW_DECIDED_DAYS))
                 .stream()
@@ -176,7 +189,8 @@ public class PaymentReportService {
         Map<Long, BillingService.FeeState> states = billing.feeStates(children);
         Set<Long> waiting = new HashSet<>(reports.playersInPendingReports(ids(children)));
         List<Player> unpaid = children.stream()
-                .filter(p -> states.get(p.getId()).due() && !waiting.contains(p.getId()))
+                .filter(p -> !waiting.contains(p.getId()))
+                .filter(p -> states.get(p.getId()).due() || p.getMembership() == Player.Membership.DUE)
                 .toList();
         if (unpaid.isEmpty()) {
             throw ApiException.conflict("NOTHING_TO_REPORT", waiting.isEmpty()
@@ -189,13 +203,22 @@ public class PaymentReportService {
         report.setUtr(utr);
         report.setPaidOn(req.paidOn());
         for (Player p : unpaid) {
-            // Quoted for the day of payment, so a late fee is charged only if they paid late.
-            QuoteDto quote = payments.quote(p.getId(), req.paidOn());
-            PaymentReportItem item = new PaymentReportItem();
-            item.setPlayer(p);
-            item.setPeriodFrom(quote.periodFrom());
-            item.setAmount(quote.total());
-            report.addItem(item);
+            if (states.get(p.getId()).due()) {
+                // Quoted for the day of payment, so a late fee is charged only if they paid late.
+                QuoteDto quote = payments.quote(p.getId(), req.paidOn());
+                PaymentReportItem item = new PaymentReportItem();
+                item.setPlayer(p);
+                item.setPeriodFrom(quote.periodFrom());
+                item.setAmount(quote.total());
+                report.addItem(item);
+            }
+            if (p.getMembership() == Player.Membership.DUE) {
+                PaymentReportItem item = new PaymentReportItem();
+                item.setKind(Payment.Kind.MEMBERSHIP);
+                item.setPlayer(p);
+                item.setAmount(policies.membershipFeeOn(req.paidOn()));
+                report.addItem(item);
+            }
         }
         BigDecimal fees = sum(report.getItems().stream().map(PaymentReportItem::getAmount).toList());
         report.setAmount(req.amount() == null ? fees : req.amount().setScale(2, RoundingMode.HALF_UP));
@@ -232,6 +255,21 @@ public class PaymentReportService {
         for (int i = 0; i < items.size(); i++) {
             PaymentReportItem item = items.get(i);
             Player p = item.getPlayer();
+            BigDecimal amount = i == items.size() - 1 ? item.getAmount().add(difference) : item.getAmount();
+            if (amount.signum() < 0) {
+                throw ApiException.conflict("AMOUNT_TOO_LOW", "The amount paid doesn't cover "
+                        + p.getName() + "'s fee. Reject this report and ask the family to pay the rest.");
+            }
+            if (item.getKind() == Payment.Kind.MEMBERSHIP) {
+                if (p.getMembership() != Player.Membership.DUE) {
+                    throw ApiException.conflict("ALREADY_COLLECTED", p.getName() + "'s membership fee has already "
+                            + "been recorded. Check for a double payment, then reject this report.");
+                }
+                PaymentDto paid = payments.record(new RecordPaymentRequest(p.getId(), Payment.Kind.MEMBERSHIP,
+                        Payment.Mode.UPI, report.getPaidOn(), amount, note));
+                item.setPayment(paymentRows.getReferenceById(paid.id()));
+                continue;
+            }
             QuoteDto quote;
             try {
                 quote = payments.quote(p.getId(), report.getPaidOn());
@@ -244,12 +282,7 @@ public class PaymentReportService {
                         + item.getPeriodFrom().format(MONTH) + " has already been recorded. "
                         + "Check for a double payment, then reject this report.");
             }
-            BigDecimal amount = i == items.size() - 1 ? item.getAmount().add(difference) : item.getAmount();
-            if (amount.signum() < 0) {
-                throw ApiException.conflict("AMOUNT_TOO_LOW", "The amount paid doesn't cover "
-                        + p.getName() + "'s fee. Reject this report and ask the parent to pay the rest.");
-            }
-            PaymentDto paid = payments.record(new RecordPaymentRequest(p.getId(), Payment.Mode.UPI,
+            PaymentDto paid = payments.record(new RecordPaymentRequest(p.getId(), Payment.Kind.FEE, Payment.Mode.UPI,
                     report.getPaidOn(), amount, note));
             item.setPayment(paymentRows.getReferenceById(paid.id()));
         }
@@ -285,7 +318,7 @@ public class PaymentReportService {
 
     private ReportDto toDto(PaymentReport r, boolean forOwner) {
         List<ReportItemDto> items = r.getItems().stream()
-                .map(i -> new ReportItemDto(PlayerRef.of(i.getPlayer()), i.getPeriodFrom(), i.getAmount(),
+                .map(i -> new ReportItemDto(i.getKind(), PlayerRef.of(i.getPlayer()), i.getPeriodFrom(), i.getAmount(),
                         i.getPayment() == null ? null : i.getPayment().getReceiptNo()))
                 .toList();
         String utr = forOwner ? r.getUtr() : r.getUtr().substring(r.getUtr().length() - 4);

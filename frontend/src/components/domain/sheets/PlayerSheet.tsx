@@ -17,8 +17,8 @@ import { api, errorMessage } from "@/lib/api";
 import { prepareImage } from "@/lib/images";
 import { MOBILE, applyServerErrors, blankToUndefined, cleaned } from "@/lib/forms";
 import { ADULT_AGE, contactRole, isAdult } from "@/lib/contact";
-import { GENDER_LABEL, LEVEL_LABEL, LEVELS } from "@/lib/format";
-import { keys, useAllPlayers, useBatches, useConfig, usePlans } from "@/lib/queries";
+import { GENDER_LABEL, inr, LEVEL_LABEL, LEVELS } from "@/lib/format";
+import { keys, useAllPlayers, useBatches, useConfig, useCourts, usePlans, usePolicy } from "@/lib/queries";
 import type { ContactRelation, Gender, Level, PlayerDetail, PlayerInput } from "@/lib/types";
 
 const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
@@ -29,7 +29,10 @@ const schema = z.object({
   gender: z.enum(["MALE", "FEMALE", "OTHER"]),
   level: z.enum(["BEGINNER", "INTERMEDIATE", "ADVANCED", "TOURNAMENT"]),
   batchId: z.string().min(1, "Pick a batch").transform(Number),
+  courtId: z.string().min(1, "Pick a court").transform(Number),
   feePlanId: z.string().min(1, "Pick a fee plan").transform(Number),
+  /* Only asked the first time a player joins a members-only plan. */
+  membershipPaid: z.enum(["", "PAID", "DUE"]).optional(),
   joinDate: z.string().optional(),
   contactRelation: z.enum(["SELF", "PARENT", "GUARDIAN"]),
   contactName: z.string().trim().max(100).optional(),
@@ -54,7 +57,7 @@ const schema = z.object({
 type Values = z.input<typeof schema>;
 type Parsed = z.output<typeof schema>;
 const FIELDS = [
-  "name", "dob", "gender", "level", "batchId", "feePlanId", "joinDate", "contactRelation", "contactName",
+  "name", "dob", "gender", "level", "batchId", "courtId", "feePlanId", "membershipPaid", "joinDate", "contactRelation", "contactName",
   "contactMobile", "bloodGroup", "address", "siblingOfPlayerId",
 ];
 
@@ -71,7 +74,9 @@ function defaults(player?: PlayerDetail, today?: string): Values {
     gender: player?.gender ?? "MALE",
     level: player?.level ?? "BEGINNER",
     batchId: player ? String(player.batch.id) : "",
+    courtId: player ? String(player.court.id) : "",
     feePlanId: player ? String(player.plan.id) : "",
+    membershipPaid: "",
     joinDate: player?.joinDate ?? today ?? "",
     contactRelation: player?.contact.relation ?? "PARENT",
     contactName: player && player.contact.relation !== "SELF" ? player.contact.name : "",
@@ -89,7 +94,9 @@ export function PlayerSheet({ open, onClose, player }: { open: boolean; onClose:
   const queryClient = useQueryClient();
   const { data: config } = useConfig();
   const batches = useBatches();
+  const courts = useCourts();
   const plans = usePlans();
+  const policy = usePolicy(open);
   const others = useAllPlayers(open);
   const [photo, setPhoto] = useState<File | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
@@ -112,6 +119,12 @@ export function PlayerSheet({ open, onClose, player }: { open: boolean; onClose:
   const relation = watch("contactRelation");
   const adult = isAdult(dob, config?.today ?? "");
   const relationTouched = Boolean(dirtyFields.contactRelation);
+  const planId = watch("feePlanId");
+  const plan = plans.data?.find((p) => String(p.id) === String(planId));
+  const isMember = player?.membership === "PAID" || player?.membership === "DUE";
+  const askMembership = Boolean(plan?.membersOnly) && !isMember;
+  const membershipFee = policy.data?.current.membershipFee ?? 0;
+  const siblingPct = policy.data?.current;
   useEffect(() => {
     if (!adult && relation === "SELF") setValue("contactRelation", "PARENT");
     else if (adult && !editing && !relationTouched && relation !== "SELF") setValue("contactRelation", "SELF");
@@ -130,6 +143,7 @@ export function PlayerSheet({ open, onClose, player }: { open: boolean; onClose:
       const body = blankToUndefined({
         ...values,
         contactName: values.contactRelation === "SELF" ? undefined : values.contactName,
+        membershipPaid: askMembership ? values.membershipPaid === "PAID" : undefined,
       }) as unknown as PlayerInput;
       const saved = player
         ? await api<PlayerDetail>(`/players/${player.id}`, { method: "PUT", body })
@@ -191,7 +205,14 @@ export function PlayerSheet({ open, onClose, player }: { open: boolean; onClose:
         </Button>
       }
     >
-      <form id="player-form" noValidate onSubmit={handleSubmit((v) => save.mutate(v))} className="space-y-5">
+      <form id="player-form" noValidate onSubmit={handleSubmit((v) => {
+          // The server refuses a first members-only plan without this answer; say so before sending.
+          if (askMembership && !v.membershipPaid) {
+            setError("membershipPaid", { message: "Pick Already paid or Due now" });
+            return;
+          }
+          save.mutate(v);
+        })} className="space-y-5">
         <div className="flex items-center gap-4">
           <Avatar
             name={player?.name ?? "New player"}
@@ -257,16 +278,28 @@ export function PlayerSheet({ open, onClose, player }: { open: boolean; onClose:
             </Select>
           </Field>
         </div>
-        <Field id="batchId" label="Batch" error={errors.batchId?.message}>
-          <Select id="batchId" invalid={Boolean(errors.batchId)} {...register("batchId")}>
-            <option value="">Pick a batch</option>
-            {batches.data?.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name} · {b.court.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field id="batchId" label="Batch" error={errors.batchId?.message}>
+            <Select id="batchId" invalid={Boolean(errors.batchId)} {...register("batchId")}>
+              <option value="">Pick a batch</option>
+              {batches.data?.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field id="courtId" label="Court" error={errors.courtId?.message}>
+            <Select id="courtId" invalid={Boolean(errors.courtId)} {...register("courtId")}>
+              <option value="">Pick a court</option>
+              {courts.data?.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
         <Field
           id="feePlanId"
           label="Fee plan"
@@ -275,13 +308,34 @@ export function PlayerSheet({ open, onClose, player }: { open: boolean; onClose:
         >
           <Select id="feePlanId" invalid={Boolean(errors.feePlanId)} {...register("feePlanId")}>
             <option value="">Pick a plan</option>
-            {plans.data?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
+            {plans.data
+              // Member plans are for adults; a current plan always stays listed.
+              ?.filter((p) => !p.membersOnly || adult || String(p.id) === String(player?.plan.id))
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                  {p.membersOnly ? " · members" : ""}
+                </option>
+              ))}
           </Select>
         </Field>
+        {askMembership && (
+          <Field
+            id="membershipPaid"
+            label={`Membership fee${membershipFee ? ` (${inr(membershipFee)}, once for life)` : ""}`}
+            error={errors.membershipPaid?.message}
+            hint="Already paid: an existing member, so it's never charged. Due: collect it on its own receipt."
+          >
+            <Select id="membershipPaid" invalid={Boolean(errors.membershipPaid)} {...register("membershipPaid")}>
+              <option value="">Pick one</option>
+              <option value="PAID">Already paid</option>
+              <option value="DUE">Due now</option>
+            </Select>
+          </Field>
+        )}
+        {player?.membership === "DUE" && (
+          <p className="rounded-xl bg-alert-50 px-3 py-2 text-sm text-alert-700">Membership fee is due. Collect it from the player&apos;s page.</p>
+        )}
         <Field id="joinDate" label="Joined on" hint="Billing starts from the 1st of this month.">
           <Input id="joinDate" type="date" {...register("joinDate")} />
         </Field>
@@ -320,7 +374,15 @@ export function PlayerSheet({ open, onClose, player }: { open: boolean; onClose:
         <Field id="address" label="Address">
           <Input id="address" {...register("address")} />
         </Field>
-        <Field id="siblingOfPlayerId" label="Sibling at RKS" hint="Siblings get 10% off the 2nd child and 15% off the 3rd.">
+        <Field
+          id="siblingOfPlayerId"
+          label="Sibling at the academy"
+          hint={
+            siblingPct && (siblingPct.siblingDiscount2ndPct > 0 || siblingPct.siblingDiscount3rdPct > 0)
+              ? `Siblings get ${siblingPct.siblingDiscount2ndPct}% off the 2nd child and ${siblingPct.siblingDiscount3rdPct}% off the 3rd.`
+              : "Links brothers and sisters. There's no sibling discount at the moment."
+          }
+        >
           <Select id="siblingOfPlayerId" {...register("siblingOfPlayerId")}>
             <option value="">None</option>
             {siblingOptions.map((p) => (

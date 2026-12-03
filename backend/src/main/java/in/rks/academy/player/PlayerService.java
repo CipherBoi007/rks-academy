@@ -12,6 +12,8 @@ import in.rks.academy.billing.FeeRules;
 import in.rks.academy.billing.PaymentRepository;
 import in.rks.academy.coach.Coach;
 import in.rks.academy.common.ApiException;
+import in.rks.academy.court.Court;
+import in.rks.academy.court.CourtRepository;
 import in.rks.academy.common.FileStorageService;
 import in.rks.academy.common.Names;
 import in.rks.academy.common.PageResponse;
@@ -67,11 +69,12 @@ public class PlayerService {
     private final PaymentRepository payments;
     private final PaymentReportRepository reports;
     private final FamilyAuthService familyAuth;
+    private final CourtRepository courts;
 
     public PlayerService(PlayerRepository players, PlayerLevelHistoryRepository levels, PlayerSkillRepository skills,
                          BatchRepository batches, FeePlanRepository plans, AttendanceRepository attendance,
                          BillingService billing, FileStorageService files, PaymentRepository payments,
-                         PaymentReportRepository reports, FamilyAuthService familyAuth) {
+                         PaymentReportRepository reports, FamilyAuthService familyAuth, CourtRepository courts) {
         this.players = players;
         this.levels = levels;
         this.skills = skills;
@@ -83,6 +86,7 @@ public class PlayerService {
         this.payments = payments;
         this.reports = reports;
         this.familyAuth = familyAuth;
+        this.courts = courts;
     }
 
     public PageResponse<PlayerSummary> search(Filter f, int page, int size) {
@@ -96,7 +100,7 @@ public class PlayerService {
             spec = spec.and((root, q, cb) -> cb.equal(root.get("batch").get("id"), f.batchId()));
         }
         if (f.courtId() != null) {
-            spec = spec.and((root, q, cb) -> cb.equal(root.get("batch").get("court").get("id"), f.courtId()));
+            spec = spec.and((root, q, cb) -> cb.equal(root.get("court").get("id"), f.courtId()));
         }
         if (f.level() != null) {
             spec = spec.and((root, q, cb) -> cb.equal(root.get("level"), f.level()));
@@ -270,6 +274,8 @@ public class PlayerService {
                 .orElseThrow(() -> ApiException.rule("UNKNOWN_BATCH", "Pick an active batch"));
         FeePlan plan = plans.findById(req.feePlanId()).filter(FeePlan::isActive)
                 .orElseThrow(() -> ApiException.rule("UNKNOWN_PLAN", "Pick an active fee plan"));
+        Court court = courts.findById(req.courtId()).filter(Court::isActive)
+                .orElseThrow(() -> ApiException.rule("UNKNOWN_COURT", "Pick an active court"));
         p.setName(req.name().trim());
         p.setDob(req.dob());
         p.setGender(req.gender());
@@ -279,7 +285,8 @@ public class PlayerService {
         p.setAddress(blankToNull(req.address()));
         p.setLevel(req.level());
         p.setBatch(batch);
-        p.setFeePlan(plan);
+        p.setCourt(court);
+        applyPlan(p, plan, req.membershipPaid());
         p.setSiblingGroupId(siblingGroupFor(p, req.siblingOfPlayerId()));
     }
 
@@ -303,6 +310,28 @@ public class PlayerService {
             p.setContactName(name);
         }
         p.setContactRelation(req.contactRelation());
+    }
+
+    /**
+     * Members-only plans are for adults. The first time a player joins one, the owner says whether the one-time
+     * membership fee was already paid (an existing member) or is due now. Membership is for life: moving to a
+     * regular plan and back never charges it again.
+     */
+    private void applyPlan(Player p, FeePlan plan, Boolean membershipPaid) {
+        if (plan.isMembersOnly()) {
+            if (p.ageOn(billing.today()) < Player.ADULT_AGE) {
+                throw ApiException.rule("MEMBERS_ARE_ADULTS",
+                        plan.getName() + " is for members, who must be " + Player.ADULT_AGE + " or older");
+            }
+            if (p.getMembership() == Player.Membership.NONE) {
+                if (membershipPaid == null) {
+                    throw ApiException.rule("MEMBERSHIP_FEE_STATUS",
+                            "Say whether the membership fee is already paid or still due");
+                }
+                p.setMembership(membershipPaid ? Player.Membership.PAID : Player.Membership.DUE);
+            }
+        }
+        p.setFeePlan(plan);
     }
 
     /** Joins the given player's sibling group, creating one if they don't have a group yet. */
@@ -334,7 +363,7 @@ public class PlayerService {
     private PlayerSummary summary(Player p, FeeState state) {
         return new PlayerSummary(p.getId(), p.getCode(), p.getName(), Names.initials(p.getName()), p.getPhotoUrl(),
                 p.ageOn(billing.today()), p.getGender(), p.getLevel(), BatchRef.of(p.getBatch()),
-                CourtRef.of(p.getBatch().getCourt()), status(p, state));
+                CourtRef.of(p.getCourt()), status(p, state));
     }
 
     private PlayerDetail detail(Player p, FeeState state) {
@@ -350,16 +379,17 @@ public class PlayerService {
                 p.getAddress(), p.getLevel(), status(p, state),
                 new ContactInfo(p.getContactRelation(), p.getContactName(), p.getContactMobile()), p.getJoinDate(),
                 new BatchInfo(b.getId(), b.getName(), b.getStartTime(), b.getEndTime()),
-                CourtRef.of(b.getCourt()),
+                CourtRef.of(p.getCourt()),
                 new CoachInfo(c.getId(), c.getName(), c.getTitle(), Names.initials(c.getName())),
-                PlanRef.of(p.getFeePlan()), p.getSiblingGroupId(), siblings, p.isActive(), !hasHistory(p.getId()));
+                PlanRef.of(p.getFeePlan()), p.getMembership(), p.getSiblingGroupId(), siblings, p.isActive(), !hasHistory(p.getId()));
     }
 
     private static FeeStatus status(Player p, FeeState state) {
         if (!p.isActive()) {
             return FeeStatus.LEFT;
         }
-        return state != null && state.due() ? FeeStatus.DUE : FeeStatus.PAID;
+        boolean due = (state != null && state.due()) || p.getMembership() == Player.Membership.DUE;
+        return due ? FeeStatus.DUE : FeeStatus.PAID;
     }
 
     private static String blankToNull(String s) {

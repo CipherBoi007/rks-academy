@@ -81,11 +81,12 @@ public class FeePlanService {
         plan.setSessionsPerWeek(req.sessionsPerWeek());
         plan.setPerks(new ArrayList<>(req.perks().stream().map(String::trim).toList()));
         plan.setMostPopular(req.mostPopular());
+        plan.setMembersOnly(req.membersOnly());
     }
 
     private FeePlanDto toDto(FeePlan p, boolean showPrice) {
         return new FeePlanDto(p.getId(), p.getName(), p.getLevelLabel(), showPrice ? p.getPrice() : null,
                 p.getPeriodMonths(), p.getSessionsPerWeek(), List.copyOf(p.getPerks()), p.isMostPopular(),
-                players.countByFeePlanIdAndActiveTrue(p.getId()));
+                p.isMembersOnly(), players.countByFeePlanIdAndActiveTrue(p.getId()));
     }
 }

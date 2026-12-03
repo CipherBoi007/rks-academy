@@ -19,6 +19,10 @@ public class FeePolicy extends BaseEntity {
     @Column(name = "registration_fee", nullable = false, precision = 10, scale = 2)
     private BigDecimal registrationFee;
 
+    /** One-time, lifetime fee for joining a members-only plan. */
+    @Column(name = "membership_fee", nullable = false, precision = 10, scale = 2)
+    private BigDecimal membershipFee = BigDecimal.ZERO;
+
     @Column(name = "sibling_discount_2nd_pct", nullable = false, precision = 5, scale = 2)
     private BigDecimal siblingDiscount2ndPct;
 
@@ -41,7 +45,7 @@ public class FeePolicy extends BaseEntity {
     private LocalDate effectiveFrom;
 
     public PolicyTerms terms() {
-        return new PolicyTerms(registrationFee, siblingDiscount2ndPct, siblingDiscount3rdPct, lateFeeAfterDay,
+        return new PolicyTerms(registrationFee, membershipFee, siblingDiscount2ndPct, siblingDiscount3rdPct, lateFeeAfterDay,
                 lateFeeBase, lateFeePerDay, lateFeeMax, effectiveFrom);
     }
 }

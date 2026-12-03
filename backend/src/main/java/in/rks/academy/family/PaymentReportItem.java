@@ -5,6 +5,8 @@ import in.rks.academy.common.BaseEntity;
 import in.rks.academy.player.Player;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -29,7 +31,12 @@ public class PaymentReportItem extends BaseEntity {
     @JoinColumn(name = "player_id")
     private Player player;
 
-    @Column(name = "period_from", nullable = false)
+    /** FEE pays the period from {@code periodFrom}; MEMBERSHIP pays the one-time membership fee (no period). */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Payment.Kind kind = Payment.Kind.FEE;
+
+    @Column(name = "period_from")
     private LocalDate periodFrom;
 
     @Column(nullable = false, precision = 10, scale = 2)

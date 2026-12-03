@@ -18,7 +18,7 @@ public interface AttendanceRepository extends JpaRepository<AttendanceRecord, Lo
 
     long countByDateAndStatus(LocalDate date, AttendanceRecord.Status status);
 
-    @EntityGraph(attributePaths = {"player", "batch", "batch.court"})
+    @EntityGraph(attributePaths = {"player", "player.court", "batch"})
     @Query("select a from AttendanceRecord a where a.date between :from and :to order by a.date, a.batch.id, a.player.code")
     List<AttendanceRecord> findForExport(LocalDate from, LocalDate to);
 

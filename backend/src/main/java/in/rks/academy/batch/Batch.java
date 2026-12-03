@@ -2,12 +2,8 @@ package in.rks.academy.batch;
 
 import in.rks.academy.coach.Coach;
 import in.rks.academy.common.BaseEntity;
-import in.rks.academy.court.Court;
-import in.rks.academy.player.Level;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -31,10 +27,6 @@ public class Batch extends BaseEntity {
     private String name;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "court_id")
-    private Court court;
-
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "coach_id")
     private Coach coach;
 
@@ -47,9 +39,6 @@ public class Batch extends BaseEntity {
     /** Comma-separated three-letter days, e.g. "MON,TUE,WED,THU,FRI". */
     @Column(name = "days_of_week", nullable = false)
     private String daysOfWeek;
-
-    @Enumerated(EnumType.STRING)
-    private Level level;
 
     @Column(nullable = false)
     private boolean active = true;

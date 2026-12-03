@@ -41,8 +41,8 @@ public class FamilyService {
 
     public record ChildCard(long id, String code, String name, String initials, String photoUrl, int age, Level level,
                             String batchName, LocalTime startTime, LocalTime endTime, List<DayOfWeek> days,
-                            String courtName, String coachName, FeeStatus feeStatus, DueInfo due, int attendancePct,
-                            boolean self) {
+                            String courtName, String coachName, FeeStatus feeStatus, DueInfo due,
+                            BigDecimal membershipDue, int attendancePct, boolean self) {
     }
 
     /** holderName: whoever manages these players (a parent, a guardian, or an adult player themselves). */
@@ -136,6 +136,8 @@ public class FamilyService {
 
     private ChildCard card(Player p, BillingService.FeeState state) {
         boolean isDue = state != null && state.due();
+        BigDecimal membershipDue = p.getMembership() == Player.Membership.DUE
+                ? policies.membershipFeeOn(billing.today()) : null;
         DueInfo due = null;
         if (isDue) {
             QuoteDto q = payments.quote(p.getId(), null);
@@ -144,8 +146,8 @@ public class FamilyService {
         var b = p.getBatch();
         return new ChildCard(p.getId(), p.getCode(), p.getName(), Names.initials(p.getName()), p.getPhotoUrl(),
                 p.ageOn(billing.today()), p.getLevel(), b.getName(), b.getStartTime(), b.getEndTime(),
-                List.copyOf(b.days()), b.getCourt().getName(), b.getCoach().getName(),
-                isDue ? FeeStatus.DUE : FeeStatus.PAID, due, playerService.attendance(p.getId(), null, null).pct(),
+                List.copyOf(b.days()), p.getCourt().getName(), b.getCoach().getName(),
+                isDue || membershipDue != null ? FeeStatus.DUE : FeeStatus.PAID, due, membershipDue, playerService.attendance(p.getId(), null, null).pct(),
                 p.getContactRelation() == Player.ContactRelation.SELF);
     }
 }

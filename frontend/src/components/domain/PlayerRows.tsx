@@ -38,7 +38,8 @@ export function PaymentRow({ payment }: { payment: Payment }) {
       <div className="min-w-0 flex-1">
         <p className="truncate font-semibold">{payment.player.name}</p>
         <p className="truncate text-sm text-muted">
-          {formatDate(payment.paidOn)} · {payment.mode === "UPI" ? "UPI" : "Cash"} · {payment.plan.name}
+          {formatDate(payment.paidOn)} · {payment.mode === "UPI" ? "UPI" : "Cash"} ·{" "}
+          {payment.kind === "MEMBERSHIP" ? "Membership fee" : payment.plan.name}
         </p>
       </div>
       <p className="font-display text-xl font-bold text-primary">{inr(payment.amount)}</p>
@@ -62,7 +63,7 @@ export function DueRow({ due, action, className }: { due: Due; action?: React.Re
       <div className="text-right">
         <p className="font-display text-lg font-bold text-alert">{inr(due.amount)}</p>
         <p className="text-sm text-alert-700">
-          {due.daysOverdue} {due.daysOverdue === 1 ? "day" : "days"}
+          {due.kind === "MEMBERSHIP" ? "Membership fee" : `${due.daysOverdue} ${due.daysOverdue === 1 ? "day" : "days"}`}
         </p>
       </div>
       {action}

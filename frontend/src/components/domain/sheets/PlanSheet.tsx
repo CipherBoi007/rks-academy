@@ -26,11 +26,12 @@ const schema = z.object({
   sessionsPerWeek: z.coerce.number().int().min(1, "1 to 7").max(7, "1 to 7"),
   perks: z.array(z.object({ text: z.string().trim().min(1, "Write the perk or remove it").max(120) })).max(MAX_PERKS),
   mostPopular: z.boolean(),
+  membersOnly: z.boolean(),
 });
 
 type Values = z.input<typeof schema>;
 type Parsed = z.output<typeof schema>;
-const FIELDS = ["name", "levelLabel", "price", "periodMonths", "sessionsPerWeek", "perks", "mostPopular"];
+const FIELDS = ["name", "levelLabel", "price", "periodMonths", "sessionsPerWeek", "perks", "mostPopular", "membersOnly"];
 
 function defaults(plan?: FeePlan): DefaultValues<Values> {
   return {
@@ -41,6 +42,7 @@ function defaults(plan?: FeePlan): DefaultValues<Values> {
     sessionsPerWeek: plan?.sessionsPerWeek ?? 5,
     perks: (plan?.perks ?? [""]).map((text) => ({ text })),
     mostPopular: plan?.mostPopular ?? false,
+    membersOnly: plan?.membersOnly ?? false,
   };
 }
 
@@ -178,6 +180,18 @@ export function PlanSheet({ open, onClose, plan }: { open: boolean; onClose: () 
           name="mostPopular"
           render={({ field }) => (
             <Switch id="plan-popular" label="Mark as Most Popular" checked={field.value} onChange={field.onChange} />
+          )}
+        />
+        <Controller
+          control={control}
+          name="membersOnly"
+          render={({ field }) => (
+            <div className="space-y-1">
+              <Switch id="plan-members" label="Members only (18+)" checked={field.value} onChange={field.onChange} />
+              <p className="text-sm text-muted">
+                Players pay the one-time membership fee (set in the fee policies) when they first join a members-only plan.
+              </p>
+            </div>
           )}
         />
       </form>

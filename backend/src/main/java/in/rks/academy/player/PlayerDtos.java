@@ -46,8 +46,9 @@ public final class PlayerDtos {
     public record PlayerDetail(long id, String code, String name, String initials, String photoUrl, LocalDate dob,
                                int age, Player.Gender gender, String bloodGroup, String address,
                                Level level, FeeStatus feeStatus, ContactInfo contact, LocalDate joinDate,
-                               BatchInfo batch, CourtRef court, CoachInfo coach, PlanRef plan, UUID siblingGroupId,
-                               List<PlayerRef> siblings, boolean active, boolean deletable) {
+                               BatchInfo batch, CourtRef court, CoachInfo coach, PlanRef plan,
+                               Player.Membership membership, UUID siblingGroupId, List<PlayerRef> siblings,
+                               boolean active, boolean deletable) {
     }
 
     public record PlayerRequest(
@@ -63,7 +64,11 @@ public final class PlayerDtos {
             @Size(max = 200) String address,
             @NotNull Level level,
             @NotNull @Positive Long batchId,
+            @NotNull @Positive Long courtId,
             @NotNull @Positive Long feePlanId,
+            /* Joining a members-only plan for the first time: true if the membership fee was already paid
+               (an existing member), false if it is due now. Ignored once the player is a member. */
+            Boolean membershipPaid,
             LocalDate joinDate,
             @Positive Long siblingOfPlayerId) {
     }

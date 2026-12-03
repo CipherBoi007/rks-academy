@@ -11,8 +11,8 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState, ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import { cn } from "@/lib/cn";
 import { formatMonth, formatTimeRange, inr } from "@/lib/format";
-import { useCanSeeFees, useDashboardSummary, useDues, useMe, useRecentPayments, useTodayCourts } from "@/lib/queries";
-import type { CourtDay } from "@/lib/types";
+import { useCanSeeFees, useDashboardSummary, useDues, useMe, useRecentPayments, useTodayBatches } from "@/lib/queries";
+import type { TodaySlot } from "@/lib/types";
 
 export default function DashboardPage() {
   const canSeeFees = useCanSeeFees();
@@ -76,7 +76,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <TodayOnCourt />
+      <TodayBatches />
 
       {canSeeFees && (
         <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-5">
@@ -88,9 +88,9 @@ export default function DashboardPage() {
   );
 }
 
-function TodayOnCourt() {
-  const courts = useTodayCourts();
-  // Phones: no outer card, so the court cards sit directly on the page instead of spilling over a card's edges.
+/** Today's batches in time order. Batches use every court, so each shows how many of its players are on each. */
+function TodayBatches() {
+  const today = useTodayBatches();
   return (
     <section className="mt-6 md:rounded-2xl md:border md:border-line md:bg-white md:p-6 md:shadow-card">
       <CardTitle
@@ -100,67 +100,55 @@ function TodayOnCourt() {
           </span>
         }
       >
-        Today on court
+        Today&apos;s batches
       </CardTitle>
-      {courts.isError ? (
-        <ErrorState error={courts.error} onRetry={() => courts.refetch()} />
-      ) : !courts.data ? (
-        <LoadingRegion label="Loading courts">
-          <div className="mt-5 flex gap-4 overflow-hidden">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-56 min-w-[85%] sm:min-w-[45%] lg:min-w-0 lg:flex-1" />
+      {today.isError ? (
+        <ErrorState error={today.error} onRetry={() => today.refetch()} />
+      ) : !today.data ? (
+        <LoadingRegion label="Loading today's batches">
+          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-36 rounded-xl" />
             ))}
           </div>
         </LoadingRegion>
+      ) : today.data.length === 0 ? (
+        <EmptyState title="No batches today" message="Nothing is scheduled for today." />
       ) : (
-        // Phones: a horizontal snap scroller with a peek of the next court.
-        <div className="scrollbar-none relative -mx-4 mt-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 md:-mx-6 md:mt-5 md:scroll-px-0 md:gap-4 md:px-6 md:pb-1 lg:mx-0 lg:grid lg:grid-cols-2 lg:overflow-visible lg:px-0 xl:grid-cols-4">
-          {courts.data.map((c) => (
-            <CourtCard key={c.court.id} day={c} />
+        <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 md:mt-5 xl:grid-cols-3">
+          {today.data.map((slot) => (
+            <BatchSlot key={slot.batchId} slot={slot} />
           ))}
-        </div>
+        </ul>
       )}
     </section>
   );
 }
 
-function CourtCard({ day }: { day: CourtDay }) {
-  // Every court shows two slots; empty ones are open for booking.
-  const placeholders = Math.max(0, 2 - day.slots.length);
+function BatchSlot({ slot }: { slot: TodaySlot }) {
   return (
-    <section
-      aria-label={day.court.name}
-      className="min-w-[85%] snap-start rounded-2xl border border-line bg-white p-3.5 shadow-card sm:min-w-[45%] md:bg-surface md:shadow-none lg:min-w-0"
-    >
-      <header className="mb-3 flex items-center justify-between gap-2 px-1">
-        <h3 className="whitespace-nowrap font-display text-2xl font-semibold uppercase">{day.court.name}</h3>
-        <span className="inline-flex min-w-0 items-center gap-1 text-right text-xs text-ink/70">
-          <MapPin className="h-3.5 w-3.5" aria-hidden /> {day.court.surfaceType}
+    <li className="rounded-xl border border-line bg-white p-3.5 shadow-card md:bg-surface/60 md:shadow-none">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-semibold text-primary">
+          <Clock className="h-4 w-4" aria-hidden />
+          {formatTimeRange(slot.startTime, slot.endTime)}
         </span>
-      </header>
-      <ul className="space-y-3">
-        {day.slots.map((slot) => (
-          <li key={slot.batchId} className="rounded-xl border border-line bg-surface/60 p-3.5 md:bg-white">
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-semibold text-primary">
-                <Clock className="h-4 w-4" aria-hidden />
-                {formatTimeRange(slot.startTime, slot.endTime)}
-              </span>
-              <SlotChip status={slot.status} />
-            </div>
-            <p className="mt-1.5 font-semibold">{slot.batchName}</p>
-            <p className="text-sm text-muted">
-              Coach {slot.coachName} · {slot.playerCount} players
-            </p>
-          </li>
-        ))}
-        {Array.from({ length: placeholders }, (_, i) => (
-          <li key={`open-${i}`} className="rounded-xl border border-dashed border-line bg-white/60 p-3.5 text-center text-sm text-muted">
-            Open for court booking
-          </li>
-        ))}
-      </ul>
-    </section>
+        <SlotChip status={slot.status} />
+      </div>
+      <p className="mt-1.5 font-semibold">{slot.batchName}</p>
+      <p className="text-sm text-muted">
+        Coach {slot.coachName} · {slot.playerCount} {slot.playerCount === 1 ? "player" : "players"}
+      </p>
+      {slot.courts.length > 0 && (
+        <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Players per court">
+          {slot.courts.map(({ court, players }) => (
+            <li key={court.id} className="inline-flex items-center gap-1 rounded-full bg-chip px-2.5 py-1 text-xs font-semibold text-ink/80">
+              <MapPin className="h-3 w-3" aria-hidden /> {court.name} · {players}
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
   );
 }
 

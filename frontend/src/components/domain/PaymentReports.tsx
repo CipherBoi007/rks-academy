@@ -13,7 +13,7 @@ import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { formatDate, formatMobile, formatMonth, inr } from "@/lib/format";
+import { formatDate, formatMobile, inr, paidFor } from "@/lib/format";
 import { keys, usePaymentReports } from "@/lib/queries";
 import type { PaymentReport } from "@/lib/types";
 
@@ -120,8 +120,8 @@ function ReportRow({ report: r, onReject }: { report: PaymentReport; onReject?: 
         </p>
         <ul className="text-sm">
           {r.items.map((i) => (
-            <li key={i.player.id}>
-              {i.player.name} <span className="text-muted">({i.player.code})</span> · {formatMonth(i.periodFrom)} · {inr(i.amount)}
+            <li key={`${i.player.id}-${i.kind}`}>
+              {i.player.name} <span className="text-muted">({i.player.code})</span> · {paidFor({ kind: i.kind, periodFrom: i.periodFrom, periodTo: i.periodFrom })} · {inr(i.amount)}
               {i.receiptNo && (
                 <>
                   {" · "}

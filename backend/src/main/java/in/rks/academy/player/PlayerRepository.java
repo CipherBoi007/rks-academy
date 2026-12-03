@@ -14,17 +14,17 @@ import org.springframework.data.jpa.repository.Query;
 public interface PlayerRepository extends JpaRepository<Player, Long>, JpaSpecificationExecutor<Player> {
 
     @Override
-    @EntityGraph(attributePaths = {"batch", "batch.court", "batch.coach", "feePlan"})
+    @EntityGraph(attributePaths = {"batch", "batch.coach", "court", "feePlan"})
     Page<Player> findAll(Specification<Player> spec, Pageable pageable);
 
-    @EntityGraph(attributePaths = {"batch", "batch.court", "batch.coach", "feePlan"})
+    @EntityGraph(attributePaths = {"batch", "batch.coach", "court", "feePlan"})
     @Query("select p from Player p where p.id = :id")
     java.util.Optional<Player> findDetailed(Long id);
 
-    @EntityGraph(attributePaths = {"batch", "batch.court", "batch.coach", "feePlan"})
+    @EntityGraph(attributePaths = {"batch", "batch.coach", "court", "feePlan"})
     List<Player> findByActiveTrue();
 
-    @EntityGraph(attributePaths = {"batch", "feePlan"})
+    @EntityGraph(attributePaths = {"batch", "court", "feePlan"})
     List<Player> findByBatchIdAndActiveTrueAndJoinDateLessThanEqualOrderByNameAsc(Long batchId, LocalDate date);
 
     List<Player> findBySiblingGroupId(UUID siblingGroupId);
@@ -35,7 +35,7 @@ public interface PlayerRepository extends JpaRepository<Player, Long>, JpaSpecif
 
     boolean existsByContactMobile(String contactMobile);
 
-    @EntityGraph(attributePaths = {"batch", "batch.court", "batch.coach", "feePlan"})
+    @EntityGraph(attributePaths = {"batch", "batch.coach", "court", "feePlan"})
     List<Player> findByContactMobileAndActiveTrueOrderByJoinDateAsc(String contactMobile);
 
     long countByActiveTrueAndJoinDateGreaterThanEqual(LocalDate since);
@@ -43,6 +43,11 @@ public interface PlayerRepository extends JpaRepository<Player, Long>, JpaSpecif
     long countByBatchIdAndActiveTrue(Long batchId);
 
     long countByFeePlanIdAndActiveTrue(Long feePlanId);
+
+    long countByCourtIdAndActiveTrue(Long courtId);
+
+    @EntityGraph(attributePaths = {"batch", "court", "feePlan"})
+    List<Player> findByActiveTrueAndMembership(Player.Membership membership);
 
     @Query(value = "select nextval('player_code_seq')", nativeQuery = true)
     long nextCodeNumber();

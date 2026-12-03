@@ -86,12 +86,18 @@ export function ReceiptView({
               <dd className="font-semibold">{r.batchName}</dd>
             </div>
             <div>
-              <dt className="text-sm text-muted">Period</dt>
+              <dt className="text-sm text-muted">{r.kind === "MEMBERSHIP" ? "For" : "Period"}</dt>
               <dd className="font-semibold">
-                {formatPeriod(r.periodFrom, r.periodTo)}{" "}
-                <span className="font-normal text-muted">
-                  ({formatDate(r.periodFrom)} – {formatDate(r.periodTo)})
-                </span>
+                {r.periodFrom && r.periodTo ? (
+                  <>
+                    {formatPeriod(r.periodFrom, r.periodTo)}{" "}
+                    <span className="font-normal text-muted">
+                      ({formatDate(r.periodFrom)} – {formatDate(r.periodTo)})
+                    </span>
+                  </>
+                ) : (
+                  "Lifetime membership"
+                )}
               </dd>
             </div>
           </dl>
@@ -129,10 +135,10 @@ export function ReceiptView({
             </div>
             <div className="text-right">
               <p className="text-sm text-muted">Received by</p>
-              <p className="font-semibold">{r.recordedBy ?? "RKS Academy"}</p>
+              <p className="font-semibold">{r.recordedBy ?? "RKS Sports Academy"}</p>
             </div>
           </div>
-          <p className="mt-8 text-center text-xs text-muted">This is a computer-generated receipt. Thank you for training with RKS Academy.</p>
+          <p className="mt-8 text-center text-xs text-muted">This is a computer-generated receipt. Thank you for training with RKS Sports Academy.</p>
         </article>
       )}
     </main>

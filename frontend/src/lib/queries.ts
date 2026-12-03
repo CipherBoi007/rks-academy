@@ -7,7 +7,6 @@ import type {
   Batch,
   CoachAdmin,
   CourtAdmin,
-  CourtDay,
   CourtRef,
   DashboardSummary,
   Due,
@@ -31,6 +30,7 @@ import type {
   Receipt,
   ReminderStatus,
   Staff,
+  TodaySlot,
   User,
   WhatsAppStatus,
 } from "./types";
@@ -40,9 +40,9 @@ export const keys = {
   me: ["me"] as const,
   config: ["config"] as const,
   summary: ["dashboard", "summary"] as const,
-  todayCourts: ["dashboard", "courts"] as const,
+  todayBatches: ["dashboard", "today"] as const,
   courts: ["courts"] as const,
-  batches: (courtId?: number, date?: string) => ["batches", courtId ?? null, date ?? null] as const,
+  batches: (date?: string) => ["batches", date ?? ""] as const,
   players: ["players"] as const,
   playerList: (f: PlayerFilters) => ["players", "list", f] as const,
   player: (id: number) => ["players", id] as const,
@@ -50,7 +50,7 @@ export const keys = {
   playerProgress: (id: number) => ["players", id, "progress"] as const,
   playerPayments: (id: number) => ["players", id, "payments"] as const,
   familyLogin: (id: number) => ["players", id, "family-login"] as const,
-  attendance: (date: string, batchId: number) => ["attendance", date, batchId] as const,
+  attendance: (date: string, batchId: number, courtId?: number) => ["attendance", date, batchId, courtId ?? 0] as const,
   payments: ["payments"] as const,
   paymentList: (f: PaymentFilters) => ["payments", "list", f] as const,
   paymentsSummary: ["payments", "summary"] as const,
@@ -109,16 +109,17 @@ export function useCanSeeFees(): boolean {
 export const useDashboardSummary = () =>
   useQuery({ queryKey: keys.summary, queryFn: () => api<DashboardSummary>("/dashboard/summary") });
 
-export const useTodayCourts = () =>
-  useQuery({ queryKey: keys.todayCourts, queryFn: () => api<CourtDay[]>("/dashboard/today-courts") });
+export const useTodayBatches = () =>
+  useQuery({ queryKey: keys.todayBatches, queryFn: () => api<TodaySlot[]>("/dashboard/today") });
 
 export const useCourts = () =>
   useQuery({ queryKey: keys.courts, queryFn: () => api<CourtRef[]>("/courts"), staleTime: 10 * 60_000 });
 
-export const useBatches = (courtId?: number, date?: string) =>
+/** Active batches; with a date, only those running that day. */
+export const useBatches = (date?: string) =>
   useQuery({
-    queryKey: keys.batches(courtId, date),
-    queryFn: () => api<Batch[]>("/batches", { query: { courtId, date } }),
+    queryKey: keys.batches(date),
+    queryFn: () => api<Batch[]>("/batches", { query: { date } }),
     staleTime: 5 * 60_000,
   });
 
@@ -172,10 +173,11 @@ export const usePlayerPayments = (id: number, enabled: boolean) =>
     enabled,
   });
 
-export const useAttendanceSheet = (date: string, batchId?: number) =>
+/** A batch's roster for a date; with a court, only that court's players. */
+export const useAttendanceSheet = (date: string, batchId?: number, courtId?: number) =>
   useQuery({
-    queryKey: keys.attendance(date, batchId ?? 0),
-    queryFn: () => api<AttendanceSheet>("/attendance", { query: { date, batchId } }),
+    queryKey: keys.attendance(date, batchId ?? 0, courtId),
+    queryFn: () => api<AttendanceSheet>("/attendance", { query: { date, batchId, courtId } }),
     enabled: batchId !== undefined,
   });
 

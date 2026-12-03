@@ -8,7 +8,7 @@ import { Field, Textarea } from "@/components/ui/Field";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
 import { api, errorMessage } from "@/lib/api";
-import { formatDate, formatPeriod, inr } from "@/lib/format";
+import { formatDate, inr, paidFor } from "@/lib/format";
 import { keys } from "@/lib/queries";
 import type { Payment } from "@/lib/types";
 
@@ -34,7 +34,7 @@ export function VoidPaymentSheet({ payment, onClose }: { payment: Payment | null
       for (const key of [keys.payments, keys.dues, keys.summary, keys.players, keys.reminders, ["quote"], ["receipt"]]) {
         queryClient.invalidateQueries({ queryKey: key });
       }
-      toast({ title: `Receipt ${p.receiptNo} voided`, description: `${p.player.name}'s ${formatPeriod(p.periodFrom, p.periodTo)} fee is due again.` });
+      toast({ title: `Receipt ${p.receiptNo} voided`, description: p.kind === "MEMBERSHIP" ? `${p.player.name}'s membership fee is due again.` : `${p.player.name}'s ${paidFor(p)} fee is due again.` });
       onClose();
     },
     onError: (e) => toast({ tone: "error", title: "Couldn't void the payment", description: errorMessage(e) }),
@@ -80,7 +80,7 @@ export function VoidPaymentSheet({ payment, onClose }: { payment: Payment | null
             <div className="flex justify-between gap-4">
               <dt className="text-muted">For</dt>
               <dd>
-                {payment.plan.name} · {formatPeriod(payment.periodFrom, payment.periodTo)}
+                {payment.kind === "MEMBERSHIP" ? "Lifetime membership fee" : `${payment.plan.name} · ${paidFor(payment)}`}
               </dd>
             </div>
           </dl>

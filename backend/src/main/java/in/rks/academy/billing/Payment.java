@@ -25,6 +25,13 @@ public class Payment extends BaseEntity {
 
     public enum Mode { UPI, CASH }
 
+    /** FEE pays a fee period; MEMBERSHIP pays the one-time membership fee and covers no period. */
+    public enum Kind { FEE, MEMBERSHIP }
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Kind kind = Kind.FEE;
+
     @Column(name = "receipt_no", nullable = false, unique = true, updatable = false)
     private String receiptNo;
 
@@ -48,6 +55,9 @@ public class Payment extends BaseEntity {
     @Column(name = "registration_fee", nullable = false, precision = 10, scale = 2)
     private BigDecimal registrationFee;
 
+    @Column(name = "membership_fee", nullable = false, precision = 10, scale = 2)
+    private BigDecimal membershipFee = BigDecimal.ZERO;
+
     /** Amount collected minus the computed total, when the desk overrides it; a note explains why. */
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal adjustment = BigDecimal.ZERO;
@@ -62,10 +72,10 @@ public class Payment extends BaseEntity {
     @Column(name = "paid_on", nullable = false)
     private LocalDate paidOn;
 
-    @Column(name = "period_from", nullable = false)
+    @Column(name = "period_from")
     private LocalDate periodFrom;
 
-    @Column(name = "period_to", nullable = false)
+    @Column(name = "period_to")
     private LocalDate periodTo;
 
     private String note;
@@ -89,6 +99,6 @@ public class Payment extends BaseEntity {
     }
 
     public boolean covers(LocalDate date) {
-        return !date.isBefore(periodFrom) && !date.isAfter(periodTo);
+        return kind == Kind.FEE && !date.isBefore(periodFrom) && !date.isAfter(periodTo);
     }
 }

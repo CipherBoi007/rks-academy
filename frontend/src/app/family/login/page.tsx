@@ -16,7 +16,7 @@ const HIGHLIGHTS = [
 export default function FamilyLoginPage() {
   return (
     <SignInLayout
-      eyebrow="RKS Academy · For families"
+      eyebrow="RKS Sports Academy · For families"
       headline={
         <>
           Every rally, <span className="text-accent">in your pocket.</span>

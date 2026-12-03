@@ -2,6 +2,7 @@ package in.rks.academy.player;
 
 import in.rks.academy.batch.Batch;
 import in.rks.academy.billing.FeePlan;
+import in.rks.academy.court.Court;
 import in.rks.academy.common.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -27,6 +28,9 @@ public class Player extends BaseEntity {
 
     /** Who manages the player's account: the player themselves (adults only), or a parent or guardian. */
     public enum ContactRelation { SELF, PARENT, GUARDIAN }
+
+    /** Lifetime membership: the one-time membership fee is DUE, or PAID (or was paid before the app). */
+    public enum Membership { NONE, DUE, PAID }
 
     /** Players under this age need a parent or guardian as their contact. */
     public static final int ADULT_AGE = 18;
@@ -73,9 +77,19 @@ public class Player extends BaseEntity {
     @JoinColumn(name = "batch_id")
     private Batch batch;
 
+    /** The court this player trains on. Batches can use every court, so the court belongs to the player. */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "court_id")
+    private Court court;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "fee_plan_id")
     private FeePlan feePlan;
+
+    /** NONE until the player joins a members-only plan; then DUE or PAID for life. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Membership membership = Membership.NONE;
 
     @Column(name = "join_date", nullable = false)
     private LocalDate joinDate;

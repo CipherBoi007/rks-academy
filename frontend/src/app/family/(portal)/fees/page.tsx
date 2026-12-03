@@ -9,7 +9,7 @@ import { Card, CardTitle } from "@/components/ui/Card";
 import { EmptyState, ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import { cn } from "@/lib/cn";
 import { useFamilyFees, type FamilyFees } from "@/lib/family";
-import { formatDate, formatPeriod, inr } from "@/lib/format";
+import { formatDate, formatPeriod, inr, paidFor } from "@/lib/format";
 import { useConfig } from "@/lib/queries";
 import type { PaymentReport } from "@/lib/types";
 
@@ -73,7 +73,23 @@ function DueCard({ fees, onPay }: { fees: FamilyFees; onPay: () => void }) {
       </Card>
     );
   }
-  const due = fees.children.filter((c) => c.due);
+  // One line per thing owed: a fee period, and the one-time membership fee while it's due.
+  const lines = fees.children.flatMap((c) => [
+    ...(c.due
+      ? [{
+          key: `${c.player.id}-fee`,
+          name: c.player.name,
+          detail:
+            `${formatPeriod(c.due.periodFrom, c.due.periodTo)} · ${c.due.plan.name}` +
+            (c.due.lateFee > 0 ? ` · incl. ${inr(c.due.lateFee)} late fee` : c.payBy ? ` · pay by ${formatDate(c.payBy)}` : ""),
+          amount: c.due.total,
+          reported: c.reported,
+        }]
+      : []),
+    ...(c.membershipFee != null
+      ? [{ key: `${c.player.id}-membership`, name: c.player.name, detail: "Membership fee · once, for life", amount: c.membershipFee, reported: c.reported }]
+      : []),
+  ]);
   return (
     <div className="overflow-hidden rounded-2xl bg-navy text-white">
       <div className="px-5 pb-4 pt-5 sm:px-6">
@@ -81,18 +97,15 @@ function DueCard({ fees, onPay }: { fees: FamilyFees; onPay: () => void }) {
         <p className="mt-1 font-display text-5xl font-bold">{inr(fees.totalDue)}</p>
       </div>
       <ul className="divide-y divide-white/10 border-y border-white/10">
-        {due.map(({ player, due: q, payBy, reported }) => (
-          <li key={player.id} className="flex items-center justify-between gap-3 px-5 py-3 sm:px-6">
+        {lines.map((l) => (
+          <li key={l.key} className="flex items-center justify-between gap-3 px-5 py-3 sm:px-6">
             <div className="min-w-0">
-              <p className="truncate font-semibold">{player.name}</p>
-              <p className="text-sm text-white/70">
-                {formatPeriod(q!.periodFrom, q!.periodTo)} · {q!.plan.name}
-                {q!.lateFee > 0 ? ` · incl. ${inr(q!.lateFee)} late fee` : payBy ? ` · pay by ${formatDate(payBy)}` : ""}
-              </p>
+              <p className="truncate font-semibold">{l.name}</p>
+              <p className="text-sm text-white/70">{l.detail}</p>
             </div>
             <div className="shrink-0 text-right">
-              <p className="font-display text-xl font-bold">{inr(q!.total)}</p>
-              {reported && <p className="text-[11px] font-bold uppercase tracking-wide text-accent">Reported</p>}
+              <p className="font-display text-xl font-bold">{inr(l.amount)}</p>
+              {l.reported && <p className="text-[11px] font-bold uppercase tracking-wide text-accent">Reported</p>}
             </div>
           </li>
         ))}
@@ -166,7 +179,7 @@ function History({ fees }: { fees: FamilyFees }) {
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">
                     {several && `${p.player.name} · `}
-                    {formatPeriod(p.periodFrom, p.periodTo)}
+                    {paidFor(p)}
                   </p>
                   <p className="text-sm text-muted">
                     {formatDate(p.paidOn)} · {p.mode === "UPI" ? "UPI" : "Cash"} · {p.receiptNo}

@@ -30,7 +30,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class FeeReminderServiceTest {
 
     static final Clock NOV_1 = Clock.fixed(Instant.parse("2026-11-01T03:30:00Z"), ZoneId.of("Asia/Kolkata"));
-    static final PolicyTerms POLICY = new PolicyTerms(new BigDecimal("1000"), BigDecimal.TEN, new BigDecimal("15"),
+    static final PolicyTerms POLICY = new PolicyTerms(new BigDecimal("1000"), BigDecimal.ZERO, BigDecimal.TEN, new BigDecimal("15"),
             10, new BigDecimal("100"), BigDecimal.TEN, new BigDecimal("300"), LocalDate.of(2000, 1, 1));
 
     BillingService billing = mock(BillingService.class);

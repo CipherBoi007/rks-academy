@@ -70,7 +70,7 @@ export default function FamilyHomePage() {
                 </p>
               </div>
               <a
-                href={`https://wa.me/${config.whatsappNumber}?text=${encodeURIComponent("Vanakkam! I have a question about RKS Academy.")}`}
+                href={`https://wa.me/${config.whatsappNumber}?text=${encodeURIComponent("Vanakkam! I have a question about RKS Sports Academy.")}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={buttonClass({ variant: "secondary" })}
@@ -95,7 +95,7 @@ export default function FamilyHomePage() {
 
 /** Three quick numbers for the whole family. */
 function FamilySummary({ items }: { items: FamilyChild[] }) {
-  const dueTotal = items.reduce((sum, c) => sum + (c.due ? Number(c.due.amount) : 0), 0);
+  const dueTotal = items.reduce((sum, c) => sum + (c.due ? Number(c.due.amount) : 0) + Number(c.membershipDue ?? 0), 0);
   const avgAttendance = Math.round(items.reduce((sum, c) => sum + c.attendancePct, 0) / items.length);
   const tiles = [
     { label: items.length === 1 ? "Player" : "Players", value: String(items.length), tone: "text-ink" },
@@ -210,7 +210,7 @@ function ChildCard({ child }: { child: FamilyChild }) {
 }
 
 function FeeBox({ child }: { child: FamilyChild }) {
-  if (!child.due) {
+  if (!child.due && !child.membershipDue) {
     return (
       <p className="flex items-center gap-2 rounded-xl bg-primary-50 px-4 py-3 text-[15px] font-medium text-primary-700 sm:col-span-2">
         <CircleCheck className="h-5 w-5 shrink-0" aria-hidden /> Fees are paid up. Thank you!
@@ -221,11 +221,18 @@ function FeeBox({ child }: { child: FamilyChild }) {
     <div className="flex items-start gap-3 rounded-xl border border-alert/40 bg-alert-50 px-4 py-3 sm:col-span-2">
       <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-alert-700" aria-hidden />
       <div className="min-w-0 flex-1 text-[15px] text-alert-700">
-        <p>
-          <strong className="font-display text-xl">{inr(child.due.amount)}</strong> due for{" "}
-          {formatPeriod(child.due.periodFrom, child.due.periodTo)}
-        </p>
-        <p className="text-sm">Pay by {formatDate(child.due.payBy)} to avoid a late fee.</p>
+        {child.due && (
+          <p>
+            <strong className="font-display text-xl">{inr(child.due.amount)}</strong> due for{" "}
+            {formatPeriod(child.due.periodFrom, child.due.periodTo)}
+          </p>
+        )}
+        {child.membershipDue != null && (
+          <p>
+            <strong className="font-display text-xl">{inr(child.membershipDue)}</strong> membership fee (once, for life)
+          </p>
+        )}
+        {child.due && <p className="text-sm">Please pay by {formatDate(child.due.payBy)}.</p>}
       </div>
       <Link href="/family/fees" className={cn(buttonClass({ variant: "secondary" }), "shrink-0 self-center px-3")}>
         Pay now

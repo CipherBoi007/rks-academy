@@ -19,7 +19,7 @@ const oswald = localFont({
 });
 
 export const metadata: Metadata = {
-  title: { default: "RKS Academy", template: "%s · RKS Academy" },
+  title: { default: "RKS Sports Academy", template: "%s · RKS Sports Academy" },
   description: "Raja Kumaran Sethupathi Sports Academy, Ramanathapuram: players, attendance, fees and the pro shop.",
   icons: { icon: "/brand/crest.png" },
 };

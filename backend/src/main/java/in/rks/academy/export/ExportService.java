@@ -39,13 +39,15 @@ public class ExportService {
 
     public byte[] payments(LocalDate from, LocalDate to) {
         checkRange(from, to);
-        Csv csv = new Csv().row("Receipt", "Paid on", "Player ID", "Player", "Plan", "Period from", "Period to",
-                "Plan amount", "Sibling discount", "Late fee", "Registration fee", "Adjustment", "Amount", "Mode",
+        Csv csv = new Csv().row("Receipt", "Paid on", "Player ID", "Player", "For", "Plan", "Period from",
+                "Period to", "Plan amount", "Sibling discount", "Late fee", "Registration fee", "Membership fee",
+                "Adjustment", "Amount", "Mode",
                 "Status", "Void reason", "Note", "Recorded by");
         for (Payment p : payments.findForExport(from, to)) {
             csv.row(p.getReceiptNo(), p.getPaidOn(), p.getPlayer().getCode(), p.getPlayer().getName(),
-                    p.getPlan().getName(), p.getPeriodFrom(), p.getPeriodTo(), p.getPlanAmount(),
-                    p.getSiblingDiscount(), p.getLateFee(), p.getRegistrationFee(), p.getAdjustment(),
+                    p.getKind() == Payment.Kind.MEMBERSHIP ? "Membership" : "Fees", p.getPlan().getName(),
+                    p.getPeriodFrom(), p.getPeriodTo(), p.getPlanAmount(), p.getSiblingDiscount(), p.getLateFee(),
+                    p.getRegistrationFee(), p.getMembershipFee(), p.getAdjustment(),
                     p.getAmount(), p.getMode(), p.isVoided() ? "VOID" : "PAID", p.getVoidReason(), p.getNote(),
                     p.getRecordedBy() == null ? null : p.getRecordedBy().getName());
         }
@@ -80,7 +82,7 @@ public class ExportService {
                 "Plan", "Fee status", "Contact", "Contact is", "Contact mobile", "Joined");
         for (Player p : list) {
             csv.row(p.getCode(), p.getName(), p.getDob(), p.ageOn(today), p.getGender(), p.getLevel(),
-                    p.getBatch().getName(), p.getBatch().getCourt().getName(), p.getFeePlan().getName(),
+                    p.getBatch().getName(), p.getCourt().getName(), p.getFeePlan().getName(),
                     states.get(p.getId()).due() ? "DUE" : "PAID", p.getContactName(), relation(p), p.getContactMobile(),
                     p.getJoinDate());
         }
@@ -91,7 +93,7 @@ public class ExportService {
         checkRange(from, to);
         Csv csv = new Csv().row("Date", "Batch", "Court", "Player ID", "Player", "Status");
         for (AttendanceRecord a : attendance.findForExport(from, to)) {
-            csv.row(a.getDate(), a.getBatch().getName(), a.getBatch().getCourt().getName(), a.getPlayer().getCode(),
+            csv.row(a.getDate(), a.getBatch().getName(), a.getPlayer().getCourt().getName(), a.getPlayer().getCode(),
                     a.getPlayer().getName(), a.getStatus());
         }
         return csv.bytes();

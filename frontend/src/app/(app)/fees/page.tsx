@@ -35,7 +35,7 @@ import {
   useReminderStatus,
   type PaymentFilters,
 } from "@/lib/queries";
-import type { Payment, PaymentMode, ReminderRun } from "@/lib/types";
+import type { Payment, PaymentKind, PaymentMode, ReminderRun } from "@/lib/types";
 
 type Tab = "payments" | "pending" | "requests";
 const TABS: Tab[] = ["payments", "pending", "requests"];
@@ -59,7 +59,7 @@ function Fees() {
   const tabParam = params.get("tab") as Tab | null;
   // Old links (?tab=collections, ?tab=history) land on Payments, which replaced both.
   const tab: Tab = tabParam && TABS.includes(tabParam) ? tabParam : "payments";
-  const [recording, setRecording] = useState<{ open: boolean; playerId?: number }>({ open: false });
+  const [recording, setRecording] = useState<{ open: boolean; playerId?: number; kind?: PaymentKind }>({ open: false });
   const [voiding, setVoiding] = useState<Payment | null>(null);
   const summary = usePaymentsSummary();
   const s = summary.data;
@@ -124,12 +124,17 @@ function Fees() {
       <VoidContext.Provider value={setVoiding}>
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="mt-4">
           {tab === "payments" && <Payments />}
-          {tab === "pending" && <Pending onCollect={(playerId) => setRecording({ open: true, playerId })} />}
+          {tab === "pending" && <Pending onCollect={(playerId, kind) => setRecording({ open: true, playerId, kind })} />}
           {tab === "requests" && <PaymentReportsPanel />}
         </div>
       </VoidContext.Provider>
 
-      <RecordPaymentSheet open={recording.open} playerId={recording.playerId} onClose={() => setRecording({ open: false })} />
+      <RecordPaymentSheet
+        open={recording.open}
+        playerId={recording.playerId}
+        kind={recording.kind}
+        onClose={() => setRecording({ open: false })}
+      />
       <VoidPaymentSheet payment={voiding} onClose={() => setVoiding(null)} />
     </div>
   );
@@ -306,7 +311,7 @@ function PaymentsTable({ rows }: { rows: Payment[] }) {
                 </Link>
               </td>
               <td className="px-4 py-2.5 text-muted">{p.receiptNo}</td>
-              <td className="hidden px-4 py-2.5 lg:table-cell">{p.plan.name}</td>
+              <td className="hidden px-4 py-2.5 lg:table-cell">{p.kind === "MEMBERSHIP" ? "Membership fee" : p.plan.name}</td>
               <td className="whitespace-nowrap px-4 py-2.5">{formatDate(p.paidOn)}</td>
               <td className="px-4 py-2.5">
                 <ModeChip mode={p.mode} />
@@ -335,7 +340,7 @@ function PaymentCard({ payment: p }: { payment: Payment }) {
             {p.player.name}
           </Link>
           <p className="text-sm text-muted">
-            {p.plan.name} · {formatDate(p.paidOn)}
+            {p.kind === "MEMBERSHIP" ? "Membership fee" : p.plan.name} · {formatDate(p.paidOn)}
           </p>
         </div>
         <Amount payment={p} />
@@ -350,7 +355,7 @@ function PaymentCard({ payment: p }: { payment: Payment }) {
   );
 }
 
-function Pending({ onCollect }: { onCollect: (playerId: number) => void }) {
+function Pending({ onCollect }: { onCollect: (playerId: number, kind: PaymentKind) => void }) {
   const dues = useDues();
   const listTop = useRef<HTMLUListElement>(null);
   const count = dues.data?.content.length ?? 0;
@@ -379,10 +384,10 @@ function Pending({ onCollect }: { onCollect: (playerId: number) => void }) {
           <ul ref={listTop} className="scroll-mt-24 space-y-3">
             {pager.slice(dues.data.content).map((d) => (
               <DueRow
-                key={d.player.id}
+                key={`${d.player.id}-${d.kind}`}
                 due={d}
                 action={
-                  <Button variant="secondary" className="ml-1 px-3" onClick={() => onCollect(d.player.id)}>
+                  <Button variant="secondary" className="ml-1 px-3" onClick={() => onCollect(d.player.id, d.kind)}>
                     Collect
                   </Button>
                 }

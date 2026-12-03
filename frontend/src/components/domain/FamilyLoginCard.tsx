@@ -110,7 +110,7 @@ function familyUrl() {
 /** Opens the owner's own WhatsApp with the message ready; nothing goes through the academy's paid number. */
 function whatsAppLink(issued: IssuedFamilyPin) {
   const text =
-    `Vanakkam! Your RKS Academy family app PIN is ${issued.temporaryPin}. ` +
+    `Vanakkam! Your RKS Sports Academy family app PIN is ${issued.temporaryPin}. ` +
     `Open ${window.location.origin}/family, sign in with this mobile number and the PIN, then choose your own PIN.`;
   return `https://wa.me/91${issued.login.mobile}?text=${encodeURIComponent(text)}`;
 }

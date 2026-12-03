@@ -57,10 +57,15 @@ public class AttendanceService {
         this.clock = clock;
     }
 
-    /** The roster for a batch on a date: active players who had joined by then, with any saved status. */
-    public Sheet sheet(LocalDate date, long batchId) {
+    /**
+     * The roster for a batch on a date: active players who had joined by then, with any saved status. With a
+     * court, only that court's players: a batch can use every court, and each player trains on their own.
+     */
+    public Sheet sheet(LocalDate date, long batchId, Long courtId) {
         Batch batch = loadBatch(batchId);
-        List<Player> roster = roster(batch, date);
+        List<Player> roster = roster(batch, date).stream()
+                .filter(p -> courtId == null || p.getCourt().getId().equals(courtId))
+                .toList();
         Map<Long, AttendanceRecord.Status> saved = records.findByBatchIdAndDate(batchId, date).stream()
                 .collect(Collectors.toMap(r -> r.getPlayer().getId(), AttendanceRecord::getStatus));
         List<Entry> entries = roster.stream().map(p -> new Entry(PlayerRef.of(p), saved.get(p.getId()))).toList();
@@ -107,7 +112,7 @@ public class AttendanceService {
             records.save(r);
         }
         records.flush();
-        return sheet(req.date(), batch.getId());
+        return sheet(req.date(), batch.getId(), null);
     }
 
     private List<Player> roster(Batch batch, LocalDate date) {

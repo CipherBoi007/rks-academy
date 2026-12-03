@@ -13,8 +13,8 @@ import { Skeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { api, errorMessage } from "@/lib/api";
 import { formatPeriod, inr, planPeriodLabel } from "@/lib/format";
-import { keys, useAllPlayers, useConfig, usePlans } from "@/lib/queries";
-import type { Payment, PaymentMode, Quote } from "@/lib/types";
+import { keys, useAllPlayers, useConfig, usePlans, usePolicy } from "@/lib/queries";
+import type { Payment, PaymentKind, PaymentMode, PlayerDetail, Quote } from "@/lib/types";
 
 /** Receipt numbers look like RKS/26/1126; the receipt page lives at /receipts/26/1126. */
 export function receiptHref(receiptNo: string) {
@@ -24,27 +24,33 @@ export function receiptHref(receiptNo: string) {
 
 /**
  * Log a fee collection. The server quotes the amount (plan, sibling discount, late and registration fees),
- * and the desk may override it with a reason, which is stored as an adjustment.
+ * and the desk may override it with a reason, which is stored as an adjustment. While a player's one-time
+ * membership fee is due, it can be collected here too, on its own receipt.
  */
 export function RecordPaymentSheet({
   open,
   onClose,
   playerId: initialPlayer,
+  kind: initialKind,
 }: {
   open: boolean;
   onClose: () => void;
   playerId?: number;
+  /** Open on the membership fee (e.g. from its due row) instead of the next fee period. */
+  kind?: PaymentKind;
 }) {
   const toast = useToast();
   const queryClient = useQueryClient();
   const { data: config } = useConfig();
   const players = useAllPlayers(open && initialPlayer === undefined);
   const plans = usePlans();
+  const policy = usePolicy(open);
   const today = config?.today ?? "";
 
   const [playerId, setPlayerId] = useState<number | null>(initialPlayer ?? null);
   const [paidOn, setPaidOn] = useState(today);
   const [mode, setMode] = useState<PaymentMode>("UPI");
+  const [kind, setKind] = useState<PaymentKind>(initialKind ?? "FEE");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -54,10 +60,21 @@ export function RecordPaymentSheet({
     setPlayerId(initialPlayer ?? null);
     setPaidOn(today);
     setMode("UPI");
+    setKind(initialKind ?? "FEE");
     setAmount("");
     setNote("");
     setSubmitted(false);
-  }, [open, initialPlayer, today]);
+  }, [open, initialPlayer, initialKind, today]);
+
+  // Whether this player's membership fee is due decides if "Membership fee" is offered.
+  const detail = useQuery({
+    queryKey: keys.player(playerId ?? 0),
+    queryFn: () => api<PlayerDetail>(`/players/${playerId}`),
+    enabled: open && playerId !== null,
+  });
+  const membershipDue = detail.data?.membership === "DUE";
+  const membershipFee = policy.data?.current.membershipFee;
+  const forMembership = kind === "MEMBERSHIP" && membershipDue;
 
   const quote = useQuery({
     queryKey: ["quote", playerId, paidOn],
@@ -66,15 +83,16 @@ export function RecordPaymentSheet({
     staleTime: 0,
   });
 
-  // Prefill the amount with the quote whenever the player or date changes.
+  // Prefill the amount with what is owed whenever the player, date or what-for changes.
+  const owed = forMembership ? membershipFee : quote.data?.total;
   useEffect(() => {
-    if (quote.data) setAmount(String(quote.data.total));
-  }, [quote.data]);
+    if (owed !== undefined) setAmount(String(owed));
+  }, [owed]);
 
   const plan = plans.data?.find((p) => p.id === quote.data?.plan.id);
   const parsedAmount = Number(amount);
   const amountValid = amount !== "" && Number.isFinite(parsedAmount) && parsedAmount > 0;
-  const overridden = quote.data !== undefined && amountValid && parsedAmount !== quote.data.total;
+  const overridden = owed !== undefined && amountValid && parsedAmount !== owed;
   const reasonMissing = overridden && note.trim() === "";
 
   const save = useMutation({
@@ -83,6 +101,7 @@ export function RecordPaymentSheet({
         method: "POST",
         body: {
           playerId,
+          kind: forMembership ? "MEMBERSHIP" : "FEE",
           mode,
           paidOn,
           amount: overridden ? parsedAmount : undefined,
@@ -90,7 +109,7 @@ export function RecordPaymentSheet({
         },
       }),
     onSuccess: (payment) => {
-      for (const key of [keys.payments, keys.dues, keys.summary, keys.players, keys.reminders, ["quote"]]) {
+      for (const key of [keys.payments, keys.dues, keys.summary, keys.players, keys.reminders, keys.paymentsSummary, ["quote"]]) {
         queryClient.invalidateQueries({ queryKey: key });
       }
       toast({
@@ -106,7 +125,7 @@ export function RecordPaymentSheet({
   function submit(e: FormEvent) {
     e.preventDefault();
     setSubmitted(true);
-    if (playerId === null || !quote.data || !amountValid || reasonMissing) return;
+    if (playerId === null || owed === undefined || !amountValid || reasonMissing) return;
     save.mutate();
   }
 
@@ -132,7 +151,7 @@ export function RecordPaymentSheet({
           size="lg"
           className="w-full"
           loading={save.isPending}
-          disabled={quote.isFetching}
+          disabled={forMembership ? membershipFee === undefined : quote.isFetching}
           icon={<CircleCheck className="h-5 w-5" aria-hidden />}
         >
           Save &amp; generate receipt
@@ -167,7 +186,27 @@ export function RecordPaymentSheet({
           </Field>
         )}
 
-        {playerId !== null &&
+        {membershipDue && (
+          <div className="space-y-1.5">
+            <p className={fieldLabel}>What for</p>
+            <ChoiceGroup<PaymentKind>
+              label="What for"
+              value={kind}
+              onChange={setKind}
+              options={[
+                { value: "FEE", label: "Fee" },
+                { value: "MEMBERSHIP", label: "Membership fee" },
+              ]}
+            />
+          </div>
+        )}
+
+        {forMembership ? (
+          <div className="rounded-xl bg-surface px-4 py-3">
+            <p className="font-semibold">Lifetime membership fee{membershipFee !== undefined && ` · ${inr(membershipFee)}`}</p>
+            <p className="text-sm text-muted">Paid once, for life. It gets its own receipt; the monthly fee is collected separately.</p>
+          </div>
+        ) : playerId !== null &&
           (quote.isError ? (
             <p role="alert" className="rounded-xl bg-alert-50 px-4 py-3 text-sm font-medium text-alert-700">
               {errorMessage(quote.error)}
@@ -211,7 +250,7 @@ export function RecordPaymentSheet({
           id="pay-amount"
           label="Amount (₹)"
           error={submitted && !amountValid ? "Enter the amount collected" : undefined}
-          hint={overridden && q ? `Differs from the computed ${inr(q.total)}; the difference is saved as an adjustment.` : undefined}
+          hint={overridden && owed !== undefined ? `Differs from the ${inr(owed)} owed; the difference is saved as an adjustment.` : undefined}
         >
           <Input
             id="pay-amount"

@@ -4,6 +4,7 @@ import in.rks.academy.billing.BillingDtos.PolicyDto;
 import in.rks.academy.billing.BillingDtos.PolicyRequest;
 import in.rks.academy.billing.BillingDtos.PolicyView;
 import in.rks.academy.common.ApiException;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
@@ -24,6 +25,12 @@ public class PolicyService {
     @Transactional(readOnly = true)
     public List<PolicyTerms> allTerms() {
         return repo.findAllByOrderByEffectiveFromAsc().stream().map(FeePolicy::terms).toList();
+    }
+
+    /** The membership fee in force on a date. */
+    @Transactional(readOnly = true)
+    public BigDecimal membershipFeeOn(LocalDate date) {
+        return FeeRules.policyOn(allTerms(), date).membershipFee();
     }
 
     @Transactional(readOnly = true)
@@ -47,6 +54,7 @@ public class PolicyService {
         LocalDate effective = FeeRules.firstOfMonth(LocalDate.now(clock)).plusMonths(1);
         FeePolicy version = repo.findByEffectiveFrom(effective).orElseGet(FeePolicy::new);
         version.setRegistrationFee(req.registrationFee());
+        version.setMembershipFee(req.membershipFee());
         version.setSiblingDiscount2ndPct(req.siblingDiscount2ndPct());
         version.setSiblingDiscount3rdPct(req.siblingDiscount3rdPct());
         version.setLateFeeAfterDay(req.lateFeeAfterDay());

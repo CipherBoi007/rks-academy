@@ -1,6 +1,6 @@
 package in.rks.academy.dashboard;
 
-import in.rks.academy.dashboard.DashboardService.CourtDay;
+import in.rks.academy.dashboard.DashboardService.Slot;
 import in.rks.academy.dashboard.DashboardService.Summary;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -26,8 +26,9 @@ public class DashboardController {
         return dashboard.summary();
     }
 
-    @GetMapping("/today-courts")
-    public List<CourtDay> todayCourts() {
-        return dashboard.todayCourts();
+    @Operation(summary = "Today's batches in time order, with their players per court")
+    @GetMapping("/today")
+    public List<Slot> todayBatches() {
+        return dashboard.todayBatches();
     }
 }

@@ -28,7 +28,7 @@ test("owner adds a coach login and sees its one-time PIN once", async ({ page })
   await expect(row.getByText("PIN not set yet")).toBeVisible();
 });
 
-test("courts and batches: add a court, refuse a double-booked batch", async ({ page }) => {
+test("courts and batches: add a court and a batch that shares courts", async ({ page }) => {
   await signIn(page, OWNER);
   await page.goto("/settings?tab=courts");
   await page.getByRole("button", { name: "Add court" }).click();
@@ -36,17 +36,19 @@ test("courts and batches: add a court, refuse a double-booked batch", async ({ p
   await court.getByLabel("Name").fill("Court 5");
   await court.getByRole("button", { name: "Save court" }).click();
   await expect(page.getByText("Court added")).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Court 5/ })).toBeVisible();
+  await expect(page.locator("li", { hasText: "Court 5" })).toContainText("0 players");
 
+  // Courts belong to players, so a batch can run at the same time as another one.
   await page.getByRole("button", { name: "Add batch" }).click();
   const batch = page.getByRole("dialog", { name: "Add batch" });
   await batch.getByLabel("Name").fill("Early Birds");
-  await batch.getByLabel("Court").selectOption({ label: "Court 1" });
+  await expect(batch.getByLabel("Court")).toHaveCount(0);
   await batch.getByLabel("Coach").selectOption({ label: "S. Divya" });
   await batch.getByLabel("Starts").fill("06:30");
   await batch.getByLabel("Ends").fill("07:30");
   await batch.getByRole("button", { name: "Save batch" }).click();
-  await expect(page.getByText("Court 1 is already booked for Morning Beginners at that time")).toBeVisible();
+  await expect(page.getByText("Batch added")).toBeVisible();
+  await expect(page.locator("li", { hasText: "Early Birds" })).toBeVisible();
 });
 
 test("void a wrong payment: it stays on record and the fee is due again", async ({ page }) => {

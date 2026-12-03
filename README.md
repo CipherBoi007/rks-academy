@@ -467,6 +467,7 @@ The schema is created and evolved **only** by Flyway scripts, which run automati
 | `V8__payment_reports.sql` | `payment_report`, `payment_report_item`: UPI payments families report, confirmed or rejected by the owner |
 | `V9__player_contacts.sql` | `player.parent_*` becomes `contact_*` plus `contact_relation` (SELF, PARENT, GUARDIAN); `parent_account` becomes `family_account` |
 | `V10__drop_occupation_and_school.sql` | drops `player.contact_occupation` and `player.school`: never used, so not collected |
+| `V11__player_courts_and_membership.sql` | courts move from batches to players (`player.court_id`); batches lose `court_id` and `level`; lifetime membership: `fee_plan.members_only`, `fee_policy.membership_fee`, `player.membership` (NONE/DUE/PAID), membership payments (`payment.kind`, no period) |
 | `V6__stored_files_and_rls.sql` | `stored_file` (uploaded images), and **row-level security switched on** for every table |
 | `db/demo/V2_1 … V2_5` | **Dev only:** demo staff logins, players, payments, attendance, products |
 | `db/demo/V6_1` | **Dev only:** moves the demo logins' PIN from `1234` to `123456` (PINs became 6–12 digits) |
@@ -519,6 +520,8 @@ Billing logic lives in `billing/FeeRules` (pure and unit-tested) and the billing
 - **Late fee** (from the policy): ₹100 from the **11th** of the period's first month, then ₹10 per day, capped at ₹300. The **joining month is exempt**.
 - **Sibling discount**, applied automatically by join order among active siblings: **10% for the 2nd child, 15% for the 3rd and later**.
 - **Registration fee:** charged on a player's **first** payment only.
+- **Membership (lifetime).** Plans marked **members only** are for players aged 18+. The first time a player joins one, the owner records whether the one-time **membership fee** (`fee_policy.membership_fee`) was **already paid** (an existing member: never charged, not in the accounts) or is **due**. A due membership fee is collected as its own payment (`payment.kind = MEMBERSHIP`) with its own receipt and no fee period; it appears in Pending dues, the player's status and the family app's Fees page. Membership is for life: moving to a regular plan and back, or leaving and rejoining, never charges it again. Voiding the receipt makes it due again.
+- **Courts belong to players.** A batch can use every court at once; each player has one court. Attendance goes date → batch → court, and the dashboard shows today's batches with their players per court.
 - **Policy versioning.** When the owner edits the policy, the change takes effect on the **1st of next month**, and the current cycle keeps its terms. Old versions are kept for history.
 - **Quotes.** `POST /payments/quote` shows the full breakdown before saving: plan, discount, late fee, registration and total. The same code computes the quote and the saved payment.
 - **Amount override** at the desk is allowed. The difference is stored as an adjustment, a reason is **required**, and it is printed on the receipt.

@@ -21,64 +21,46 @@ import type { AttendanceSheet, AttendanceStatus } from "@/lib/types";
 
 type Marks = Record<number, AttendanceStatus>;
 
+/** Date, then batch, then court: a batch can use every court, and each player trains on their own. */
 export default function AttendancePage() {
   const { data: config } = useConfig();
   const courts = useCourts();
   const [date, setDate] = useState("");
-  const [courtId, setCourtId] = useState<number | null>(null);
   const [batchId, setBatchId] = useState<number | null>(null);
+  // 0 means every court in the batch.
+  const [courtId, setCourtId] = useState(0);
 
-  // Default to the business date and the first court once they load.
   useEffect(() => {
     if (config && !date) setDate(config.today);
   }, [config, date]);
-  useEffect(() => {
-    if (courts.data?.length && courtId === null) setCourtId(courts.data[0].id);
-  }, [courts.data, courtId]);
 
-  const batches = useBatches(courtId ?? undefined, date || undefined);
+  const batches = useBatches(date || undefined);
   useEffect(() => {
     if (!batches.data) return;
     if (!batches.data.some((b) => b.id === batchId)) setBatchId(batches.data[0]?.id ?? null);
   }, [batches.data, batchId]);
 
-  const sheet = useAttendanceSheet(date, batchId ?? undefined);
+  const sheet = useAttendanceSheet(date, batchId ?? undefined, courtId || undefined);
 
   return (
     <>
       <PageHeader title="Attendance" />
 
       <Card className="space-y-5 p-4 sm:p-5">
-        <div className="flex flex-col gap-5 lg:flex-row lg:gap-6">
-          <div className="lg:w-64">
-            <StepLabel n={1} label="Date" htmlFor="att-date" />
-            <DatePicker id="att-date" label="Attendance date" value={date} max={config?.today} onChange={setDate} />
-          </div>
-          <div className="min-w-0 flex-1">
-            <StepLabel n={2} label="Court" />
-            {courts.data ? (
-              <PillGroup<number>
-                label="Court"
-                scroll
-                value={courtId ?? 0}
-                onChange={setCourtId}
-                options={courts.data.map((c) => ({ value: c.id, label: c.name }))}
-              />
-            ) : (
-              <Skeleton className="h-11 w-80" />
-            )}
-          </div>
+        <div className="lg:w-64">
+          <StepLabel n={1} label="Date" htmlFor="att-date" />
+          <DatePicker id="att-date" label="Attendance date" value={date} max={config?.today} onChange={setDate} />
         </div>
         <div>
-          <StepLabel n={3} label="Batch" />
+          <StepLabel n={2} label="Batch" />
           {batches.isError ? (
             <ErrorState error={batches.error} onRetry={() => batches.refetch()} />
           ) : !batches.data ? (
             <Skeleton className="h-20" />
           ) : batches.data.length === 0 ? (
-            <p className="rounded-xl bg-surface px-4 py-4 text-[15px] text-muted">No sessions on this court that day.</p>
+            <p className="rounded-xl bg-surface px-4 py-4 text-[15px] text-muted">No sessions that day.</p>
           ) : (
-            <div role="radiogroup" aria-label="Batch" className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div role="radiogroup" aria-label="Batch" className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
               {batches.data.map((b) => {
                 const active = b.id === batchId;
                 return (
@@ -106,6 +88,22 @@ export default function AttendancePage() {
             </div>
           )}
         </div>
+        {batchId !== null && (
+          <div>
+            <StepLabel n={3} label="Court" />
+            {courts.data ? (
+              <PillGroup<number>
+                label="Court"
+                scroll
+                value={courtId}
+                onChange={setCourtId}
+                options={[{ value: 0, label: "All courts" }, ...courts.data.map((c) => ({ value: c.id, label: c.name }))]}
+              />
+            ) : (
+              <Skeleton className="h-11 w-80" />
+            )}
+          </div>
+        )}
       </Card>
 
       {batchId !== null &&
@@ -122,7 +120,7 @@ export default function AttendancePage() {
             </div>
           </LoadingRegion>
         ) : (
-          <Roster key={`${sheet.data.date}-${sheet.data.batch.id}`} sheet={sheet.data} />
+          <Roster key={`${sheet.data.date}-${sheet.data.batch.id}-${courtId}`} sheet={sheet.data} />
         ))}
     </>
   );
@@ -176,7 +174,8 @@ function Roster({ sheet }: { sheet: AttendanceSheet }) {
         },
       }),
     onSuccess: (updated) => {
-      queryClient.setQueryData(keys.attendance(sheet.date, sheet.batch.id), updated);
+      // Refresh this batch's roster for every court view.
+      queryClient.invalidateQueries({ queryKey: ["attendance", sheet.date, sheet.batch.id] });
       queryClient.invalidateQueries({ queryKey: keys.summary });
       queryClient.invalidateQueries({ queryKey: keys.players });
       toast({ title: "Attendance saved", description: `${sheet.batch.name}: ${updated.present} present, ${updated.absent} absent` });
