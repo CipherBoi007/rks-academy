@@ -1,5 +1,4 @@
 import { forwardRef, type ComponentProps, type ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 export const fieldLabel = "text-xs font-semibold uppercase tracking-[0.08em] text-ink/80";
@@ -76,26 +75,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   );
 });
 
-export const Select = forwardRef<HTMLSelectElement, ComponentProps<"select"> & { invalid?: boolean }>(function Select(
-  { invalid, className, children, id, ...rest },
-  ref,
-) {
-  return (
-    <div className="relative">
-      <select
-        ref={ref}
-        id={id}
-        aria-invalid={invalid || undefined}
-        aria-describedby={invalid ? `${id}-error` : undefined}
-        className={cn(control, "h-12 appearance-none pl-3.5 pr-10", className)}
-        {...rest}
-      >
-        {children}
-      </select>
-      <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-    </div>
-  );
-});
+/** The styled dropdown lives in its own file; it is exported here with the other form controls. */
+export { Select } from "./Select";
 
 export const Textarea = forwardRef<HTMLTextAreaElement, ComponentProps<"textarea"> & { invalid?: boolean }>(
   function Textarea({ invalid, className, id, ...rest }, ref) {

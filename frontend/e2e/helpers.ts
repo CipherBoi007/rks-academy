@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export const OWNER = { mobile: "9000000000", pin: "123456" };
 export const COACH = { mobile: "9000000001", pin: "123456" };
@@ -23,4 +23,10 @@ export async function familySignIn(page: Page, mobile: string) {
   await page.getByLabel("PIN").fill("123456");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/family$/);
+}
+
+/** Picks an option in one of the app's dropdowns (a styled listbox, not a native select). */
+export async function pick(field: Locator, option: string | RegExp) {
+  await field.click();
+  await field.page().getByRole("option", { name: option }).first().click();
 }

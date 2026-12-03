@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { OWNER, signIn } from "./helpers";
+import { OWNER, pick, signIn } from "./helpers";
 
 // Runs after app.spec.ts (alphabetical), which records Harish Kumar's payment as receipt RKS/26/1197.
 test.describe.configure({ mode: "serial" });
@@ -16,7 +16,9 @@ test("owner adds a coach login and sees its one-time PIN once", async ({ page })
   await page.getByRole("button", { name: "Add login" }).click();
   const sheet = page.getByRole("dialog", { name: "Add login" });
   // Every demo coach already has a login, so those are marked and can't be picked again.
-  await expect(sheet.getByRole("option", { name: "S. Divya (has a login)" })).toBeDisabled();
+  await sheet.getByLabel("Which coach is this login for?").click();
+  await expect(page.getByRole("option", { name: "S. Divya (has a login)" })).toBeDisabled();
+  await page.keyboard.press("Escape");
   await sheet.getByLabel("Name").fill("K. Priya");
   await sheet.getByLabel("Mobile number").fill("9333333333");
   await sheet.getByRole("button", { name: "Create login" }).click();
@@ -43,7 +45,7 @@ test("courts and batches: add a court and a batch that shares courts", async ({ 
   const batch = page.getByRole("dialog", { name: "Add batch" });
   await batch.getByLabel("Name").fill("Early Birds");
   await expect(batch.getByLabel("Court")).toHaveCount(0);
-  await batch.getByLabel("Coach").selectOption({ label: "S. Divya" });
+  await pick(batch.getByLabel("Coach"), "S. Divya");
   await batch.getByLabel("Starts").fill("06:30");
   await batch.getByLabel("Ends").fill("07:30");
   await batch.getByRole("button", { name: "Save batch" }).click();
@@ -96,7 +98,7 @@ test("shop editor adds a product with an uploaded photo", async ({ page }) => {
   await sheet.locator('input[type="file"]').first().setInputFiles({ name: "bag.png", mimeType: "image/png", buffer: PNG });
   await expect(sheet.getByRole("img", { name: "Photo 1" })).toBeVisible();
   await sheet.getByLabel("Brand").fill("RKS");
-  await sheet.getByLabel("Category").selectOption("BAGS");
+  await pick(sheet.getByLabel("Category"), "Bags");
   await sheet.getByLabel("Name", { exact: true }).fill("Academy Kit Bag");
   await sheet.getByLabel("Price (₹)").fill("999");
   await sheet.getByLabel("MRP (₹)").fill("1299");
