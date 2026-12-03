@@ -15,7 +15,7 @@ import { EmptyState, ErrorState, LoadingRegion, Skeleton } from "@/components/ui
 import { useToast } from "@/components/ui/Toast";
 import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { formatTimeRange } from "@/lib/format";
+import { formatLongDate, formatTimeRange } from "@/lib/format";
 import { keys, useAttendanceSheet, useBatches, useConfig, useCourts } from "@/lib/queries";
 import type { AttendanceSheet, AttendanceStatus } from "@/lib/types";
 
@@ -29,6 +29,8 @@ export default function AttendancePage() {
   const [batchId, setBatchId] = useState<number | null>(null);
   // 0 means every court in the batch.
   const [courtId, setCourtId] = useState(0);
+  // Phones: once a batch is tapped, date and batch fold into one summary line to leave room for the roster.
+  const [picked, setPicked] = useState(false);
 
   useEffect(() => {
     if (config && !date) setDate(config.today);
@@ -41,17 +43,31 @@ export default function AttendancePage() {
   }, [batches.data, batchId]);
 
   const sheet = useAttendanceSheet(date, batchId ?? undefined, courtId || undefined);
+  const batch = batches.data?.find((b) => b.id === batchId);
+  const folded = picked && batch !== undefined;
 
   return (
     <>
       <PageHeader title="Attendance" />
 
       <Card className="space-y-5 p-4 sm:p-5">
-        <div className="lg:w-64">
+        {folded && (
+          <div className="flex items-center justify-between gap-3 md:hidden">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-ink/80">{formatLongDate(date).replace(/^(\w{3})\w*/, "$1")}</p>
+              <p className="truncate font-semibold">{batch.name}</p>
+              <p className="text-sm text-muted">{formatTimeRange(batch.startTime, batch.endTime)}</p>
+            </div>
+            <Button variant="secondary" className="shrink-0 px-3" onClick={() => setPicked(false)}>
+              Change
+            </Button>
+          </div>
+        )}
+        <div className={cn("lg:w-64", folded && "max-md:hidden")}>
           <StepLabel n={1} label="Date" htmlFor="att-date" />
           <DatePicker id="att-date" label="Attendance date" value={date} max={config?.today} onChange={setDate} />
         </div>
-        <div>
+        <div className={cn(folded && "max-md:hidden")}>
           <StepLabel n={2} label="Batch" />
           {batches.isError ? (
             <ErrorState error={batches.error} onRetry={() => batches.refetch()} />
@@ -69,7 +85,10 @@ export default function AttendancePage() {
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    onClick={() => setBatchId(b.id)}
+                    onClick={() => {
+                      setBatchId(b.id);
+                      setPicked(true);
+                    }}
                     className={cn(
                       "flex items-center justify-between gap-3 rounded-xl border px-5 py-4 text-left transition-colors",
                       active ? "border-ink bg-primary text-white" : "border-line bg-white hover:bg-surface",
