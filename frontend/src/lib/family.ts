@@ -57,9 +57,35 @@ export interface FamilyFees {
   /** The part of totalDue not yet covered by a waiting payment report. */
   toReport: number;
   children: { player: PlayerRef; due: Quote | null; payBy: string | null; membershipFee: number | null; reported: boolean }[];
-  payTo: { upiId: string | null; payee: string; phone: string };
+  /** online: pay through the payment gateway. Otherwise upiId (if set) for a direct UPI payment the family reports. */
+  payTo: { online: boolean; upiId: string | null; payee: string; phone: string };
   reports: PaymentReport[];
   payments: Payment[];
+}
+
+/** What the browser needs to open the payment gateway's checkout. */
+export interface OnlineCheckout {
+  orderId: string;
+  paymentSessionId: string;
+  mode: "sandbox" | "production";
+}
+
+/**
+ * An online payment. ACTIVE: waiting; PAID: recorded with receipts; NEEDS_REVIEW: paid, the academy will sort it;
+ * RESOLVED: the academy sorted it (refunded or recorded by hand); FAILED: not paid.
+ */
+export interface OnlineOrder {
+  orderId: string;
+  status: "ACTIVE" | "PAID" | "NEEDS_REVIEW" | "RESOLVED" | "FAILED";
+  amount: number;
+  createdAt: string;
+  paidAt: string | null;
+  paymentMethod: string | null;
+  cfPaymentId: string | null;
+  note: string | null;
+  holderName: string | null;
+  holderMobile: string | null;
+  items: { kind: "FEE" | "MEMBERSHIP"; player: PlayerRef; periodFrom: string | null; amount: number; receiptNo: string | null }[];
 }
 
 export const familyKeys = {

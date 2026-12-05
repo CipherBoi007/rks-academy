@@ -70,10 +70,23 @@ public class PaymentService {
     /** Records a payment. The server computes every amount; the client never sends totals. */
     @Transactional
     public PaymentDto record(RecordPaymentRequest req) {
+        return record(req, CurrentUser.get().id());
+    }
+
+    /**
+     * Records a payment confirmed by the system rather than a person, such as the payment gateway: no one is
+     * shown as having recorded it.
+     */
+    @Transactional
+    public PaymentDto recordAutomatically(RecordPaymentRequest req) {
+        return record(req, null);
+    }
+
+    private PaymentDto record(RecordPaymentRequest req, Long recordedBy) {
         Player player = activePlayer(req.playerId());
         LocalDate paidOn = validPaidOn(player, req.paidOn());
         if (req.kind() == Payment.Kind.MEMBERSHIP) {
-            return recordMembership(player, paidOn, req);
+            return recordMembership(player, paidOn, req, recordedBy);
         }
         FeeQuote quote = billing.quote(player, paidOn);
 
@@ -99,7 +112,7 @@ public class PaymentService {
         p.setPeriodFrom(quote.period().from());
         p.setPeriodTo(quote.period().to());
         p.setNote(note);
-        p.setRecordedBy(users.getReferenceById(CurrentUser.get().id()));
+        p.setRecordedBy(recordedBy == null ? null : users.getReferenceById(recordedBy));
         return PaymentDto.of(payments.saveAndFlush(p));
     }
 
@@ -107,7 +120,7 @@ public class PaymentService {
      * The one-time membership fee, on its own receipt. It covers no fee period, and the player becomes a paid-up
      * member for life.
      */
-    private PaymentDto recordMembership(Player player, LocalDate paidOn, RecordPaymentRequest req) {
+    private PaymentDto recordMembership(Player player, LocalDate paidOn, RecordPaymentRequest req, Long recordedBy) {
         if (player.getMembership() != Player.Membership.DUE) {
             throw ApiException.conflict("NO_MEMBERSHIP_DUE", player.getName() + " has no membership fee due");
         }
@@ -133,7 +146,7 @@ public class PaymentService {
         p.setMode(req.mode());
         p.setPaidOn(paidOn);
         p.setNote(note);
-        p.setRecordedBy(users.getReferenceById(CurrentUser.get().id()));
+        p.setRecordedBy(recordedBy == null ? null : users.getReferenceById(recordedBy));
         player.setMembership(Player.Membership.PAID);
         return PaymentDto.of(payments.saveAndFlush(p));
     }

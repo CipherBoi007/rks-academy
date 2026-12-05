@@ -1,11 +1,16 @@
 package in.rks.academy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import in.rks.academy.admin.AdminUser;
 import in.rks.academy.admin.AdminUserRepository;
+import in.rks.academy.online.CashfreeGateway;
 import in.rks.academy.setup.OwnerSetupRunner;
 import java.util.Base64;
 import java.util.HashMap;
@@ -31,6 +36,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -58,6 +64,8 @@ class ApiIT {
     @Autowired PasswordEncoder encoder;
     @Autowired OwnerSetupRunner setup;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+    /** Stands in for Cashfree: online payment is off (enabled() is false) until a test switches it on. */
+    @MockitoBean CashfreeGateway cashfree;
 
     String owner;
     String coach;
@@ -783,6 +791,111 @@ class ApiIT {
         adult.put("feePlanId", memberPlan);
         assertThat(json.readTree(call(owner, HttpMethod.PUT, "/players/" + id, adult).getBody())
                 .get("membership").asText()).isEqualTo("PAID");
+    }
+
+    @Test
+    @Order(28)
+    void onlinePaymentsAreRecordedOnlyAfterCashfreeConfirmsThem() throws Exception {
+        when(cashfree.enabled()).thenReturn(true);
+        when(cashfree.mode()).thenReturn("sandbox");
+        when(cashfree.createOrder(any())).thenReturn(new CashfreeGateway.CreatedOrder("cf_1", "session_abc"));
+
+        // A family with a fee due and nothing reported by UPI.
+        long playerId = 0;
+        String mobile = null;
+        for (JsonNode d : get(owner, "/dues?size=100").get("content")) {
+            JsonNode p = get(owner, "/players/" + d.get("player").get("id").asLong());
+            if ("FEE".equals(d.get("kind").asText()) && p.get("siblings").isEmpty()
+                    && p.get("contact").get("mobile").asText().startsWith("90000001")) {
+                playerId = p.get("id").asLong();
+                mobile = p.get("contact").get("mobile").asText();
+                break;
+            }
+        }
+        assertThat(mobile).as("a family with a fee due").isNotNull();
+        String token = familyLogin(mobile);
+        JsonNode fees = get(token, "/family/fees");
+        assertThat(fees.get("payTo").get("online").asBoolean()).isTrue();
+        java.math.BigDecimal due = fees.get("toReport").decimalValue();
+
+        // The server prices the order; a second Pay reuses it rather than opening another.
+        JsonNode checkout = json.readTree(call(token, HttpMethod.POST, "/family/online-payments", null).getBody());
+        String orderId = checkout.get("orderId").asText();
+        assertThat(checkout.get("paymentSessionId").asText()).isEqualTo("session_abc");
+        var sent = org.mockito.ArgumentCaptor.forClass(CashfreeGateway.NewOrder.class);
+        verify(cashfree).createOrder(sent.capture());
+        assertThat(sent.getValue().amount()).isEqualByComparingTo(due);
+        assertThat(sent.getValue().customerPhone()).isEqualTo(mobile);
+        assertThat(sent.getValue().returnUrl()).endsWith("/family/fees?order=" + orderId);
+        assertThat(sent.getValue().notifyUrl()).endsWith("/api/webhooks/cashfree");
+        assertThat(json.readTree(call(token, HttpMethod.POST, "/family/online-payments", null).getBody())
+                .get("orderId").asText()).isEqualTo(orderId);
+        verify(cashfree, times(1)).createOrder(any());
+
+        // Still waiting at Cashfree: nothing is recorded.
+        when(cashfree.fetchOrder(orderId)).thenReturn(new CashfreeGateway.RemoteOrder("ACTIVE", due, null));
+        assertThat(get(token, "/family/online-payments/" + orderId).get("status").asText()).isEqualTo("ACTIVE");
+
+        // A webhook without Cashfree's signature is refused.
+        String body = "{\"type\":\"PAYMENT_SUCCESS_WEBHOOK\",\"data\":{\"order\":{\"order_id\":\"" + orderId + "\"}}}";
+        when(cashfree.verifyWebhook(any(), any(), any())).thenReturn(false);
+        assertThat(webhook(body).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        // Signed, and Cashfree confirms the exact amount: recorded as an online payment, once.
+        when(cashfree.verifyWebhook(any(), any(), any())).thenReturn(true);
+        when(cashfree.fetchOrder(orderId)).thenReturn(new CashfreeGateway.RemoteOrder("PAID", due,
+                new CashfreeGateway.RemotePayment("cf_pay_1", due, "upi", java.time.OffsetDateTime.now())));
+        assertThat(webhook(body).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(webhook(body).getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode paid = get(token, "/family/online-payments/" + orderId);
+        assertThat(paid.get("status").asText()).isEqualTo("PAID");
+        assertThat(paid.get("items").get(0).get("receiptNo").asText()).startsWith("RKS/");
+        assertThat(get(owner, "/players/" + playerId).get("feeStatus").asText()).isEqualTo("PAID");
+        JsonNode history = get(owner, "/players/" + playerId + "/payments");
+        assertThat(history).filteredOn(p -> "ONLINE".equals(p.get("mode").asText())).hasSize(1);
+        assertThat(call(token, HttpMethod.POST, "/family/online-payments", null).getStatusCode())
+                .as("nothing left to pay").isEqualTo(HttpStatus.CONFLICT);
+
+        // Paid for the wrong amount: flagged for the owner, nothing recorded.
+        String other = null;
+        for (JsonNode d : get(owner, "/dues?size=100").get("content")) {
+            JsonNode p = get(owner, "/players/" + d.get("player").get("id").asLong());
+            if ("FEE".equals(d.get("kind").asText()) && p.get("siblings").isEmpty()
+                    && !p.get("contact").get("mobile").asText().equals(mobile)) {
+                other = p.get("contact").get("mobile").asText();
+                break;
+            }
+        }
+        assertThat(other).isNotNull();
+        String otherToken = familyLogin(other);
+        String otherOrder = json.readTree(call(otherToken, HttpMethod.POST, "/family/online-payments", null).getBody())
+                .get("orderId").asText();
+        when(cashfree.fetchOrder(otherOrder)).thenReturn(new CashfreeGateway.RemoteOrder("PAID", new java.math.BigDecimal("1"),
+                new CashfreeGateway.RemotePayment("cf_pay_2", new java.math.BigDecimal("1"), "upi", java.time.OffsetDateTime.now())));
+        webhook("{\"data\":{\"order\":{\"order_id\":\"" + otherOrder + "\"}}}");
+        assertThat(get(otherToken, "/family/online-payments/" + otherOrder).get("status").asText()).isEqualTo("NEEDS_REVIEW");
+        JsonNode review = get(owner, "/online-payments").get(0);
+        assertThat(review.get("status").asText()).isEqualTo("NEEDS_REVIEW");
+        assertThat(review.get("note").asText()).contains("nothing was recorded");
+        assertThat(call(coach, HttpMethod.GET, "/online-payments", null).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        // The owner refunds it in Cashfree and marks it sorted: once only, and never a paid order.
+        assertThat(call(coach, HttpMethod.POST, "/online-payments/" + otherOrder + "/resolve", null).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(json.readTree(call(owner, HttpMethod.POST, "/online-payments/" + otherOrder + "/resolve", null).getBody())
+                .get("status").asText()).isEqualTo("RESOLVED");
+        assertThat(call(owner, HttpMethod.POST, "/online-payments/" + otherOrder + "/resolve", null).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+        assertThat(call(owner, HttpMethod.POST, "/online-payments/" + orderId + "/resolve", null).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    ResponseEntity<String> webhook(String body) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("x-webhook-timestamp", "1700000000000");
+        headers.set("x-webhook-signature", "sig");
+        return http.exchange("/api/v1/webhooks/cashfree", HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
     }
 
     /** Demo parents all have PIN 123456 (db/demo/V7_1). */

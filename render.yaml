@@ -36,6 +36,15 @@ services:
         sync: false # the academy's business UPI ID for Pay in the family app; empty = pay at the desk
       - key: APP_UPI_PAYEE
         value: RKS Academy
+      # Online fee payment (Cashfree). Off until both keys are set. Keys: merchant.cashfree.com → Developers →
+      # API Keys (Test keys with "sandbox", Live keys with "production"). Webhook URL to add in the same dashboard:
+      # https://<your web app>/api/webhooks/cashfree. Requires APP_FRONTEND_ORIGIN to be the public https site.
+      - key: CASHFREE_ENV
+        value: sandbox
+      - key: CASHFREE_APP_ID
+        sync: false
+      - key: CASHFREE_SECRET_KEY
+        sync: false # secret: paste it only in Render's dashboard
       - key: APP_WHATSAPP_PROVIDER
         value: log
       # Off until WhatsApp is live: in "log" mode a month's reminders are recorded as sent and won't be resent.

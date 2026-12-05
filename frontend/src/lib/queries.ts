@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api } from "./api";
+import type { OnlineOrder } from "./family";
 import type {
   AttendanceSheet,
   Batch,
@@ -63,6 +64,7 @@ export const keys = {
   related: (id: number) => ["products", id, "related"] as const,
   reminders: ["reminders"] as const,
   paymentReports: ["payment-reports"] as const,
+  onlinePayments: ["online-payments"] as const,
   staff: ["staff"] as const,
   adminCourts: ["courts", "admin"] as const,
   coaches: ["coaches"] as const,
@@ -257,6 +259,10 @@ export const usePaymentReports = (enabled = true) =>
     queryFn: () => api<PaymentReport[]>("/payment-reports"),
     enabled,
   });
+
+/** Online (payment gateway) payments: flagged ones first, then the last 30 days. Owner only. */
+export const useOnlinePayments = (enabled = true) =>
+  useQuery({ queryKey: keys.onlinePayments, queryFn: () => api<OnlineOrder[]>("/online-payments"), enabled });
 
 export const useReminderStatus = (enabled: boolean) =>
   useQuery({

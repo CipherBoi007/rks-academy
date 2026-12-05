@@ -6,7 +6,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { ArrowLeft, Printer } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
-import { formatDate, formatPeriod, inr } from "@/lib/format";
+import { formatDate, formatPeriod, inr, modeLabel } from "@/lib/format";
 import type { Receipt } from "@/lib/types";
 
 /** A printable fee receipt, shared by the staff app and the family portal. Printing gives just the receipt. */
@@ -129,7 +129,7 @@ export function ReceiptView({
           <div className="mt-8 flex flex-wrap items-end justify-between gap-6 border-t border-line pt-6 text-[15px]">
             <div>
               <p>
-                Paid by <strong>{r.mode === "UPI" ? "UPI" : "Cash"}</strong>
+                Paid by <strong>{modeLabel(r.mode)}</strong>
               </p>
               {r.note && <p className="mt-1 text-sm text-muted">Note: {r.note}</p>}
             </div>

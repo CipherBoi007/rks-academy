@@ -468,6 +468,8 @@ The schema is created and evolved **only** by Flyway scripts, which run automati
 | `V9__player_contacts.sql` | `player.parent_*` becomes `contact_*` plus `contact_relation` (SELF, PARENT, GUARDIAN); `parent_account` becomes `family_account` |
 | `V10__drop_occupation_and_school.sql` | drops `player.contact_occupation` and `player.school`: never used, so not collected |
 | `V11__player_courts_and_membership.sql` | courts move from batches to players (`player.court_id`); batches lose `court_id` and `level`; lifetime membership: `fee_plan.members_only`, `fee_policy.membership_fee`, `player.membership` (NONE/DUE/PAID), membership payments (`payment.kind`, no period) |
+| `V12__online_payments.sql` | `online_order`, `online_order_item`: Cashfree online payments (priced by the server, recorded only after Cashfree's API confirms them); `payment.mode` gains `ONLINE` |
+| `V13__online_order_resolved.sql` | online order status `RESOLVED` and `resolved_at`: the owner marks a flagged (`NEEDS_REVIEW`) payment as sorted |
 | `V6__stored_files_and_rls.sql` | `stored_file` (uploaded images), and **row-level security switched on** for every table |
 | `db/demo/V2_1 … V2_5` | **Dev only:** demo staff logins, players, payments, attendance, products |
 | `db/demo/V6_1` | **Dev only:** moves the demo logins' PIN from `1234` to `123456` (PINs became 6–12 digits) |
@@ -714,6 +716,9 @@ The backend reads **environment variables** (Spring doesn't read `.env` files by
 | `APP_WHATSAPP_NUMBER` | `910000000000` | **Placeholder.** The academy's WhatsApp number for "Enquire on WhatsApp": country code + number, digits only |
 | `APP_ACADEMY_PHONE` | `+91 00000 00000` | Printed on receipts |
 | `APP_UPI_ID` / `APP_UPI_PAYEE` | empty / `RKS Academy` | Where parents pay from the family app's Fees page (UPI link and QR). Empty shows "pay at the academy desk" |
+| `CASHFREE_APP_ID` / `CASHFREE_SECRET_KEY` | *(empty = off)* | Cashfree Payment Gateway keys (dashboard → Developers → API Keys). With both set, the family app's **Pay** opens Cashfree's checkout instead of the UPI report flow. **Secret** |
+| `CASHFREE_ENV` | `sandbox` | `sandbox` with Test keys, `production` with Live keys |
+| `CASHFREE_API_VERSION` | `2023-08-01` | The Cashfree API version the app was tested against |
 | `APP_WHATSAPP_PROVIDER` | `log` | `log` or `cloud` |
 | `APP_WHATSAPP_PHONE_NUMBER_ID` / `APP_WHATSAPP_ACCESS_TOKEN` | *(empty)* | Required for `cloud`; the API refuses to start without them |
 | `APP_WHATSAPP_TEMPLATE` / `APP_WHATSAPP_TEMPLATE_LANG` | `fee_reminder` / `en` | Template name and language |

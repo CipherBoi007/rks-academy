@@ -5,7 +5,8 @@ export type Level = "BEGINNER" | "INTERMEDIATE" | "ADVANCED" | "TOURNAMENT";
 export type Gender = "MALE" | "FEMALE" | "OTHER";
 /** LEFT: the player has left the academy, so nothing is due. */
 export type FeeStatus = "PAID" | "DUE" | "LEFT";
-export type PaymentMode = "UPI" | "CASH";
+/** ONLINE: paid through the payment gateway and recorded automatically. */
+export type PaymentMode = "UPI" | "CASH" | "ONLINE";
 export type AttendanceStatus = "PRESENT" | "ABSENT";
 export type Skill = "FOOTWORK" | "SMASH" | "DEFENCE" | "NET_PLAY" | "STAMINA";
 export type ProductCategory = "RACKETS" | "SHUTTLECOCKS" | "SHOES" | "GRIPS" | "BAGS" | "JERSEYS";

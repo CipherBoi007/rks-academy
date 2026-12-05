@@ -23,7 +23,8 @@ import lombok.Setter;
 @Table(name = "payment")
 public class Payment extends BaseEntity {
 
-    public enum Mode { UPI, CASH }
+    /** ONLINE: paid through the payment gateway and recorded automatically. */
+    public enum Mode { UPI, CASH, ONLINE }
 
     /** FEE pays a fee period; MEMBERSHIP pays the one-time membership fee and covers no period. */
     public enum Kind { FEE, MEMBERSHIP }

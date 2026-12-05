@@ -97,6 +97,20 @@ Also set these in *Environment* when you have them. Each change redeploys.
 - `APP_WHATSAPP_NUMBER`: the academy's real WhatsApp number, digits with country code, e.g. `9198xxxxxxxx`.
 - `APP_ACADEMY_PHONE`: printed on receipts.
 - `APP_UPI_ID` and `APP_UPI_PAYEE`: the academy's UPI ID (a business/merchant one) and the name parents' UPI apps show, for **Pay** in the family app.
+- `CASHFREE_ENV`, `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`: online fee payment. See *Online payment (Cashfree)* below.
+
+### Online payment (Cashfree)
+
+Families press **Pay** and pay on Cashfree's page (any UPI app, card or net banking). The receipt is issued by itself once Cashfree confirms the payment; the owner does nothing. It stays off until both keys are set.
+
+1. Test first. In merchant.cashfree.com switch to **Test** mode, open *Developers → API Keys* and copy the App ID and Secret Key.
+2. In Render → the API → *Environment*: `CASHFREE_ENV=sandbox`, `CASHFREE_APP_ID=<App ID>`, `CASHFREE_SECRET_KEY=<Secret Key>`. Paste the secret only there.
+3. Check `APP_FRONTEND_ORIGIN` is the public https address of the web app (e.g. `https://rks-academy.vercel.app`). Cashfree sends families back to `<that>/family/fees` and the webhook goes to the same site.
+4. In Cashfree (same mode) → *Developers → Webhooks*: add `https://<web app>/api/webhooks/cashfree` for payment events. It's the **web app's** address, not Render's: the web app passes it on with the proxy key.
+5. Log in as a family with a fee due, press **Pay**, and pay with Cashfree's test UPI ID or test card (see Cashfree's docs, "Test data"). The receipt should appear on the Fees page within seconds, and under *Fees → Requests → Online payments* for the owner.
+6. Going live, once Cashfree has activated the account: switch the dashboard to **Live**, whitelist the web app's domain (*Developers → Whitelisting*), add the same webhook URL in Live mode, then set `CASHFREE_ENV=production` and the **Live** App ID and Secret Key in Render.
+
+If a payment can't be recorded (for example the fee was collected at the desk meanwhile), nothing is recorded and it appears under *Fees → Requests* as "to sort out": refund it in Cashfree, or record it by hand, then press **Mark as sorted**. A background check every 5 minutes catches payments whose webhook was missed.
 
 > `APP_REMINDERS_ENABLED` starts as `false`. Leave it off until WhatsApp is live (section 8). In "log" mode a month's reminders are recorded as sent and won't go out again later.
 

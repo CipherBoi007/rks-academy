@@ -11,7 +11,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 class ProxyKeyFilterTest {
 
     private static ProxyKeyFilter filter(String key) {
-        return new ProxyKeyFilter(new AppProperties(null, "http://localhost", "910000000000", key, null, null, null));
+        return new ProxyKeyFilter(new AppProperties(null, "http://localhost", "910000000000", key, null, null, null, null));
     }
 
     /** True when the request reached the application; false when the filter answered 404. */

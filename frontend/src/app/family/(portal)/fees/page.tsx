@@ -1,21 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Suspense, useEffect, useState } from "react";
 import { CircleCheck, CircleX, Clock, Receipt, Wallet } from "lucide-react";
 import { PaySheet } from "@/components/family/PaySheet";
 import { Button } from "@/components/ui/Button";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { EmptyState, ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import { cn } from "@/lib/cn";
-import { useFamilyFees, type FamilyFees } from "@/lib/family";
-import { formatDate, formatPeriod, inr, paidFor } from "@/lib/format";
+import { api } from "@/lib/api";
+import { familyKeys, useFamilyFees, type FamilyFees, type OnlineOrder } from "@/lib/family";
+import { formatDate, formatPeriod, inr, modeLabel, paidFor } from "@/lib/format";
 import { useConfig } from "@/lib/queries";
 import type { PaymentReport } from "@/lib/types";
 
 const receiptHref = (no: string) => `/family/receipts/${no.split("/").slice(1).join("/")}`;
 
-/** Fees for the whole family: what is due, Pay now (UPI), payment reports and every receipt. */
+/** Fees for the whole family: what is due, Pay (online, or by UPI and report it), and every receipt. */
 export default function FamilyFeesPage() {
   const fees = useFamilyFees();
   const { data: config } = useConfig();
@@ -26,6 +29,11 @@ export default function FamilyFeesPage() {
       <div>
         <h1 className="font-display text-[32px] font-bold uppercase leading-none sm:text-[40px] lg:text-5xl">Fees</h1>
       </div>
+
+      {/* Back from the payment page: say how it went. */}
+      <Suspense>
+        <OnlineResult />
+      </Suspense>
 
       {fees.isError ? (
         <Card>
@@ -57,6 +65,71 @@ export default function FamilyFeesPage() {
       {fees.data && config && (
         <PaySheet open={paying} fees={fees.data} today={config.today} onClose={() => setPaying(false)} />
       )}
+    </div>
+  );
+}
+
+/** After Cashfree sends the family back (?order=…): asks the server about the order until it settles. */
+function OnlineResult() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const orderId = params.get("order");
+  const [since] = useState(() => Date.now());
+  const order = useQuery({
+    queryKey: ["family", "online", orderId],
+    queryFn: () => api<OnlineOrder>(`/family/online-payments/${encodeURIComponent(orderId ?? "")}`),
+    enabled: Boolean(orderId),
+    // Ask every 3 seconds for about a minute while the bank confirms; the server keeps checking after that.
+    refetchInterval: (q) => (q.state.data?.status === "ACTIVE" && Date.now() - since < 60_000 ? 3000 : false),
+  });
+  const status = order.data?.status;
+  useEffect(() => {
+    if (status && status !== "ACTIVE") queryClient.invalidateQueries({ queryKey: familyKeys.fees });
+  }, [status, queryClient]);
+  if (!orderId) return null;
+
+  const slow = Date.now() - since >= 60_000;
+  const receipts = order.data?.items.flatMap((i) => (i.receiptNo ? [i.receiptNo] : [])) ?? [];
+  const view =
+    status === "PAID"
+      ? { tone: "border-primary/20 bg-primary-50 text-primary-700", Icon: CircleCheck,
+          title: `Payment received · ${inr(order.data!.amount)}`, text: "Thank you! Your receipt is ready." }
+      : status === "NEEDS_REVIEW" || status === "RESOLVED"
+        ? { tone: "border-alert/40 bg-alert-50 text-alert-700", Icon: Clock, title: "Payment received",
+            text: "The academy will check it and contact you if anything needs sorting out." }
+        : status === "FAILED"
+          ? { tone: "border-alert/40 bg-alert-50 text-alert-700", Icon: CircleX, title: "The payment didn't go through",
+              text: "If money was taken, it is returned automatically. You can try again." }
+          : { tone: "border-line bg-white text-ink", Icon: Clock,
+              title: order.isError ? "Checking your payment" : "Confirming your payment…",
+              text: order.isError || slow
+                ? "Your receipt will appear here by itself once the payment is confirmed."
+                : "This takes a few seconds." };
+  const { Icon } = view;
+  return (
+    <div role="status" className={cn("flex items-start gap-3 rounded-2xl border px-4 py-3.5", view.tone)}>
+      <Icon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+      <div className="min-w-0 flex-1 text-[15px]">
+        <p className="font-semibold">{view.title}</p>
+        <p>{view.text}</p>
+        {receipts.length > 0 && (
+          <p className="mt-1 flex flex-wrap gap-x-3">
+            {receipts.map((r) => (
+              <Link key={r} href={receiptHref(r)} className="font-semibold underline underline-offset-2">
+                Receipt {r}
+              </Link>
+            ))}
+          </p>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={() => router.replace("/family/fees")}
+        className="-my-2 min-h-11 shrink-0 px-2 text-sm font-semibold underline underline-offset-2"
+      >
+        Close
+      </button>
     </div>
   );
 }
@@ -182,7 +255,7 @@ function History({ fees }: { fees: FamilyFees }) {
                     {paidFor(p)}
                   </p>
                   <p className="text-sm text-muted">
-                    {formatDate(p.paidOn)} · {p.mode === "UPI" ? "UPI" : "Cash"} · {p.receiptNo}
+                    {formatDate(p.paidOn)} · {modeLabel(p.mode)} · {p.receiptNo}
                   </p>
                 </div>
                 <p className="shrink-0 font-display text-lg font-bold">{inr(p.amount)}</p>

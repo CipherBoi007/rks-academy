@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
-import { Copy, Download, Phone, Send, Smartphone } from "lucide-react";
+import { Copy, Download, Lock, Phone, Send, ShieldCheck, Smartphone } from "lucide-react";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { Field, Input } from "@/components/ui/Field";
@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { familyKeys, type FamilyFees } from "@/lib/family";
+import { familyKeys, type FamilyFees, type OnlineCheckout } from "@/lib/family";
 import { formatPeriod, inr } from "@/lib/format";
 import { colors } from "@/lib/theme";
 import type { PaymentReport } from "@/lib/types";
@@ -23,8 +23,9 @@ function upiLink(upiId: string, payee: string, amount: number, note: string) {
 }
 
 /**
- * Pay the academy by UPI, then report it with the UPI reference so the academy can match it to the bank and
- * issue the receipts. The money goes from the parent's UPI app straight to the academy; this app never touches it.
+ * Pay fees. With online payment on, one button opens the payment gateway's secure checkout (UPI apps, cards, net
+ * banking) for exactly what the server says is due, and the receipt appears by itself once the gateway confirms it.
+ * Otherwise: pay the academy's UPI ID directly, then report it with the UPI reference for the academy to confirm.
  */
 export function PaySheet({ open, fees, today, onClose }: { open: boolean; fees: FamilyFees; today: string; onClose: () => void }) {
   const toast = useToast();
@@ -33,7 +34,7 @@ export function PaySheet({ open, fees, today, onClose }: { open: boolean; fees: 
   const owed = (c: (typeof unpaid)[number]) => (c.due?.total ?? 0) + (c.membershipFee ?? 0);
   const what = (c: (typeof unpaid)[number]) =>
     [c.due && formatPeriod(c.due.periodFrom, c.due.periodTo), c.membershipFee != null && "membership fee"].filter(Boolean).join(" + ");
-  const { upiId, payee, phone } = fees.payTo;
+  const { online, upiId, payee, phone } = fees.payTo;
   const link = upiId ? upiLink(upiId, payee, fees.toReport, `RKS fees ${unpaid.map((c) => c.player.code).join(" ")}`) : null;
 
   const [utr, setUtr] = useState("");
@@ -63,6 +64,27 @@ export function PaySheet({ open, fees, today, onClose }: { open: boolean; fees: 
     },
   });
 
+  // Online: the server prices an order and returns a checkout session; the browser only opens it.
+  const payOnline = useMutation({
+    mutationFn: () => api<OnlineCheckout>("/family/online-payments", { method: "POST" }),
+    onSuccess: async (checkout) => {
+      try {
+        const { load } = await import("@cashfreepayments/cashfree-js");
+        const cashfree = await load({ mode: checkout.mode });
+        if (!cashfree) throw new Error("not loaded");
+        // Leaves for Cashfree's page and comes back to /family/fees?order=… when done.
+        const result = await cashfree.checkout({ paymentSessionId: checkout.paymentSessionId, redirectTarget: "_self" });
+        if (result?.error) toast({ tone: "error", title: "Payment didn't start", description: result.error.message });
+      } catch {
+        toast({ tone: "error", title: "Couldn't open the payment page", description: "Check your connection and try again." });
+      }
+    },
+    onError: (e) => {
+      queryClient.invalidateQueries({ queryKey: familyKeys.fees });
+      toast({ tone: "error", title: "Couldn't start the payment", description: errorMessage(e) });
+    },
+  });
+
   function submit(e: FormEvent) {
     e.preventDefault();
     const next: typeof errors = {};
@@ -77,9 +99,13 @@ export function PaySheet({ open, fees, today, onClose }: { open: boolean; fees: 
       open={open}
       onClose={onClose}
       title="Pay fees"
-      description={upiId ? "Pay by UPI, then report it below." : undefined}
+      description={online ? "Secure online payment" : upiId ? "Pay by UPI, then report it below." : undefined}
       footer={
-        upiId ? (
+        online ? (
+          <Button size="lg" className="w-full" loading={payOnline.isPending} icon={<Lock className="h-5 w-5" aria-hidden />} onClick={() => payOnline.mutate()}>
+            Pay {inr(fees.toReport)} securely
+          </Button>
+        ) : upiId ? (
           <Button type="submit" form="pay-report-form" size="lg" className="w-full" loading={report.isPending} icon={<Send className="h-5 w-5" aria-hidden />}>
             Report payment
           </Button>
@@ -106,7 +132,18 @@ export function PaySheet({ open, fees, today, onClose }: { open: boolean; fees: 
         )}
       </div>
 
-      {upiId && link ? (
+      {online ? (
+        <div className="mt-5 space-y-3 text-[15px]">
+          <p className="flex items-start gap-2">
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+            <span>
+              Pay with any UPI app, a card or net banking on Cashfree&apos;s secure page. Your receipt appears here as soon as the
+              payment goes through; there&apos;s nothing to report.
+            </span>
+          </p>
+          <p className="text-sm text-muted">Paying cash? Pay at the academy desk and you&apos;ll get a receipt there.</p>
+        </div>
+      ) : upiId && link ? (
         <>
           <a href={link} className={cn(buttonClass({ size: "lg" }), "mt-5 w-full md:hidden")}>
             <Smartphone className="h-5 w-5" aria-hidden /> Pay {inr(fees.toReport)} with a UPI app

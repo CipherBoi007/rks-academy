@@ -18,7 +18,8 @@ public record AppProperties(
         String proxyKey,
         WhatsApp whatsapp,
         Reminders reminders,
-        Academy academy) {
+        Academy academy,
+        Payments payments) {
 
     /** ttl: staff sessions. familyTtl: family sessions, longer because parents use the portal on their own phones. */
     public record Jwt(
@@ -32,6 +33,23 @@ public record AppProperties(
         /** templateName: the fee reminder template. */
         public record Cloud(String apiUrl, String phoneNumberId, String accessToken, String templateName,
                             String templateLanguage) {
+        }
+    }
+
+    /** Online fee payment through a payment gateway. Off until the gateway's keys are set. */
+    public record Payments(Cashfree cashfree) {
+        /**
+         * env: "sandbox" (test keys, no real money) or "production" (live keys). appId / secretKey come from the
+         * Cashfree dashboard (Developers -> API keys) and live only in the server's environment.
+         */
+        public record Cashfree(String env, String appId, String secretKey, String apiVersion) {
+            public boolean configured() {
+                return appId != null && !appId.isBlank() && secretKey != null && !secretKey.isBlank();
+            }
+
+            public boolean production() {
+                return "production".equalsIgnoreCase(env);
+            }
         }
     }
 

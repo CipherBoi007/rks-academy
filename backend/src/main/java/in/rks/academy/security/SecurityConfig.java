@@ -36,6 +36,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/v1/auth/login", "/api/v1/config/public").permitAll()
                         .requestMatchers("/api/v1/family/auth/**").permitAll()
+                        // Signed by Cashfree and verified in OnlinePaymentService; carries no user token.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/cashfree").permitAll()
                         .requestMatchers("/api/v1/family/**").hasAuthority(JwtAuthFilter.FAMILY_ROLE)
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/actuator/health").permitAll()

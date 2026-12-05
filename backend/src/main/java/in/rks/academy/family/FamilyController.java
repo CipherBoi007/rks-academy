@@ -10,6 +10,9 @@ import in.rks.academy.family.FamilyService.Family;
 import in.rks.academy.family.PaymentReportService.Fees;
 import in.rks.academy.family.PaymentReportService.ReportDto;
 import in.rks.academy.family.PaymentReportService.ReportRequest;
+import in.rks.academy.online.OnlinePaymentService;
+import in.rks.academy.online.OnlinePaymentService.Checkout;
+import in.rks.academy.online.OnlinePaymentService.OrderDto;
 import in.rks.academy.player.PlayerDtos.PlayerAttendance;
 import in.rks.academy.player.PlayerDtos.PlayerDetail;
 import in.rks.academy.player.PlayerDtos.ProgressDto;
@@ -60,13 +63,15 @@ public class FamilyController {
     private final FamilyAuthService auth;
     private final FamilyService family;
     private final PaymentReportService fees;
+    private final OnlinePaymentService online;
     private final ProductService products;
 
     public FamilyController(FamilyAuthService auth, FamilyService family, PaymentReportService fees,
-                            ProductService products) {
+                            OnlinePaymentService online, ProductService products) {
         this.auth = auth;
         this.family = family;
         this.fees = fees;
+        this.online = online;
         this.products = products;
     }
 
@@ -142,6 +147,18 @@ public class FamilyController {
     @ResponseStatus(HttpStatus.CREATED)
     public ReportDto report(@Valid @RequestBody ReportRequest req) {
         return fees.report(req);
+    }
+
+    @Operation(summary = "Pay what is due now, online. Returns the Cashfree checkout session for the browser.")
+    @PostMapping("/online-payments")
+    public ResponseEntity<Checkout> payOnline() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(online.start());
+    }
+
+    @Operation(summary = "An online payment's status, checked with Cashfree while it is still waiting")
+    @GetMapping("/online-payments/{orderId}")
+    public OrderDto onlinePayment(@PathVariable @Pattern(regexp = "[A-Za-z0-9_-]{3,45}") String orderId) {
+        return online.status(orderId);
     }
 
     @GetMapping("/receipts/{yy}/{number}")

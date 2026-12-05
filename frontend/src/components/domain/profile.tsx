@@ -13,7 +13,7 @@ import { Pager, usePager } from "@/components/ui/Pager";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { cn } from "@/lib/cn";
 import { contactRole } from "@/lib/contact";
-import { formatDate, formatMobile, formatPeriod, formatTimeRange, genderLabel, inr, paidFor } from "@/lib/format";
+import { formatDate, formatMobile, formatPeriod, formatTimeRange, genderLabel, inr, modeLabel, paidFor } from "@/lib/format";
 import type { Payment, PlayerAttendance, PlayerDetail, Progress, Quote } from "@/lib/types";
 
 /** The player profile, shared by the staff app and the family portal; each passes its own data and links. */
@@ -250,7 +250,7 @@ export function FeeTimeline({
                   {p.kind === "MEMBERSHIP" ? "Lifetime membership fee" : `${paidFor(p)} · ${p.plan.name}`}
                 </p>
                 <p className="text-sm text-muted">
-                  {formatDate(p.paidOn)} · {p.mode === "UPI" ? "UPI" : "Cash"} · Receipt{" "}
+                  {formatDate(p.paidOn)} · {modeLabel(p.mode)} · Receipt{" "}
                   <Link href={receiptHref(p.receiptNo)} target={receiptTarget} className="font-medium text-primary hover:underline">
                     {p.receiptNo}
                   </Link>

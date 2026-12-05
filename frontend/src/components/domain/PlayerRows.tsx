@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Avatar } from "@/components/ui/Avatar";
 import { LevelChip, StatusChip } from "@/components/ui/Chip";
 import { cn } from "@/lib/cn";
-import { formatDate, inr } from "@/lib/format";
+import { formatDate, inr, modeLabel } from "@/lib/format";
 import type { Due, Payment, PlayerSummary } from "@/lib/types";
 
 export function PlayerCard({ player }: { player: PlayerSummary }) {
@@ -38,7 +38,7 @@ export function PaymentRow({ payment }: { payment: Payment }) {
       <div className="min-w-0 flex-1">
         <p className="truncate font-semibold">{payment.player.name}</p>
         <p className="truncate text-sm text-muted">
-          {formatDate(payment.paidOn)} · {payment.mode === "UPI" ? "UPI" : "Cash"} ·{" "}
+          {formatDate(payment.paidOn)} · {modeLabel(payment.mode)} ·{" "}
           {payment.kind === "MEMBERSHIP" ? "Membership fee" : payment.plan.name}
         </p>
       </div>

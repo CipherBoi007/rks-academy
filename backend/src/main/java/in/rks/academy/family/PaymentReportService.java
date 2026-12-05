@@ -12,6 +12,7 @@ import in.rks.academy.billing.PolicyService;
 import in.rks.academy.common.ApiException;
 import in.rks.academy.common.Refs.PlayerRef;
 import in.rks.academy.config.AppProperties;
+import in.rks.academy.online.CashfreeGateway;
 import in.rks.academy.player.Player;
 import in.rks.academy.player.PlayerRepository;
 import in.rks.academy.security.CurrentUser;
@@ -86,8 +87,11 @@ public class PaymentReportService {
         }
     }
 
-    /** {@code upiId} is null when the academy hasn't set one: families then pay at the desk. */
-    public record PayTo(String upiId, String payee, String phone) {
+    /**
+     * {@code online}: pay through the payment gateway (recorded automatically). Otherwise {@code upiId}, if set,
+     * for a direct UPI payment the family reports; or neither, and families pay at the desk.
+     */
+    public record PayTo(boolean online, String upiId, String payee, String phone) {
     }
 
     /** {@code toReport} is the part of {@code totalDue} that no waiting report covers yet. */
@@ -106,11 +110,12 @@ public class PaymentReportService {
     private final AppProperties props;
     private final Clock clock;
     private final PolicyService policies;
+    private final CashfreeGateway gateway;
 
     public PaymentReportService(PaymentReportRepository reports, FamilyAccountRepository accounts,
                                 PlayerRepository players, PaymentRepository paymentRows, PaymentService payments,
                                 BillingService billing, FamilyService family, AdminUserRepository users,
-                                AppProperties props, Clock clock, PolicyService policies) {
+                                AppProperties props, Clock clock, PolicyService policies, CashfreeGateway gateway) {
         this.reports = reports;
         this.accounts = accounts;
         this.players = players;
@@ -122,6 +127,7 @@ public class PaymentReportService {
         this.props = props;
         this.clock = clock;
         this.policies = policies;
+        this.gateway = gateway;
     }
 
     // ---- The family's side ----------------------------------------------------------------------------------
@@ -158,7 +164,7 @@ public class PaymentReportService {
                 .toList();
         AppProperties.Academy academy = props.academy();
         String upi = academy.upiId() == null || academy.upiId().isBlank() ? null : academy.upiId().trim();
-        return new Fees(totalDue, toReport, rows, new PayTo(upi, academy.upiPayee(), academy.phone()), recent,
+        return new Fees(totalDue, toReport, rows, new PayTo(gateway.enabled(), upi, academy.upiPayee(), academy.phone()), recent,
                 history);
     }
 

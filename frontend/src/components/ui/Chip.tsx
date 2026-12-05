@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import { LEVEL_LABEL } from "@/lib/format";
+import { LEVEL_LABEL, modeLabel } from "@/lib/format";
 import type { FeeStatus, Level, PaymentMode, SlotStatus } from "@/lib/types";
 
 const shape = "inline-flex items-center gap-1 rounded-full font-semibold leading-none whitespace-nowrap";
@@ -37,8 +37,14 @@ export function LevelChip({ level }: { level: Level }) {
 
 export function ModeChip({ mode }: { mode: PaymentMode }) {
   return (
-    <span className={cn(shape, "px-2.5 py-1 text-xs", mode === "UPI" ? "bg-primary-50 text-primary" : "bg-chip text-ink")}>
-      {mode === "UPI" ? "UPI" : "Cash"}
+    <span
+      className={cn(
+        shape,
+        "px-2.5 py-1 text-xs",
+        mode === "UPI" ? "bg-primary-50 text-primary" : mode === "ONLINE" ? "bg-primary text-white" : "bg-chip text-ink",
+      )}
+    >
+      {modeLabel(mode)}
     </span>
   );
 }

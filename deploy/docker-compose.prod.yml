@@ -46,6 +46,10 @@ services:
       APP_ACADEMY_PHONE: ${APP_ACADEMY_PHONE:-+91 00000 00000}
       APP_UPI_ID: ${APP_UPI_ID:-}
       APP_UPI_PAYEE: ${APP_UPI_PAYEE:-RKS Academy}
+      # Online payment: off until both keys are set (see .env.example).
+      CASHFREE_ENV: ${CASHFREE_ENV:-sandbox}
+      CASHFREE_APP_ID: ${CASHFREE_APP_ID:-}
+      CASHFREE_SECRET_KEY: ${CASHFREE_SECRET_KEY:-}
       APP_API_DOCS: "false"
     networks: [internal]
 

@@ -6,6 +6,7 @@ import { Suspense, createContext, useContext, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Ban, Download, FileText, Plus, Send } from "lucide-react";
 import { OwnerOnly } from "@/components/domain/OwnerOnly";
+import { OnlinePaymentsPanel } from "@/components/domain/OnlinePayments";
 import { PaymentReportsPanel } from "@/components/domain/PaymentReports";
 import { DueRow } from "@/components/domain/PlayerRows";
 import { RecordPaymentSheet, receiptHref } from "@/components/domain/sheets/RecordPaymentSheet";
@@ -29,6 +30,7 @@ import {
   keys,
   useConfig,
   useDues,
+  useOnlinePayments,
   usePaymentReports,
   usePayments,
   usePaymentsSummary,
@@ -64,7 +66,11 @@ function Fees() {
   const summary = usePaymentsSummary();
   const s = summary.data;
   const requests = usePaymentReports();
-  const waiting = requests.data?.filter((r) => r.status === "PENDING").length ?? 0;
+  const online = useOnlinePayments();
+  // Reports to confirm, plus online payments the gateway took but the app couldn't record.
+  const waiting =
+    (requests.data?.filter((r) => r.status === "PENDING").length ?? 0) +
+    (online.data?.filter((o) => o.status === "NEEDS_REVIEW").length ?? 0);
 
   function setTab(t: Tab) {
     router.replace(t === "payments" ? "/fees" : `/fees?tab=${t}`, { scroll: false });
@@ -125,7 +131,12 @@ function Fees() {
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="mt-4">
           {tab === "payments" && <Payments />}
           {tab === "pending" && <Pending onCollect={(playerId, kind) => setRecording({ open: true, playerId, kind })} />}
-          {tab === "requests" && <PaymentReportsPanel />}
+          {tab === "requests" && (
+            <div className="space-y-4">
+              <OnlinePaymentsPanel />
+              <PaymentReportsPanel />
+            </div>
+          )}
         </div>
       </VoidContext.Provider>
 

@@ -115,7 +115,7 @@ public class FamilyService {
     }
 
     /** The account holder's name: an adult player's own when they're on the account, else their contact's. */
-    static String holderName(List<Player> players) {
+    public static String holderName(List<Player> players) {
         return players.stream().filter(p -> p.getContactRelation() == Player.ContactRelation.SELF).findFirst()
                 .or(() -> players.stream().findFirst())
                 .map(Player::getContactName)

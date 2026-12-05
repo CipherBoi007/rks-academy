@@ -81,6 +81,14 @@ app:
     # The academy's UPI ID (e.g. rksacademy@okaxis) for "Pay now" in the family app, and the name UPI apps show.
     upi-id: ${APP_UPI_ID:}
     upi-payee: ${APP_UPI_PAYEE:RKS Academy}
+  payments:
+    cashfree:
+      # "sandbox" with test keys (no real money), "production" with live keys. Online payment stays off until
+      # both keys are set; families then pay at the desk or by UPI as before.
+      env: ${CASHFREE_ENV:sandbox}
+      app-id: ${CASHFREE_APP_ID:}
+      secret-key: ${CASHFREE_SECRET_KEY:}
+      api-version: ${CASHFREE_API_VERSION:2023-08-01}
 
 management:
   endpoints:
